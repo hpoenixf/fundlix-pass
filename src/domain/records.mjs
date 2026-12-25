@@ -51,7 +51,7 @@ function provenanceValid(v) {
 // A deliberately narrow demonstration text domain prevents common accidental
 // secrets or real identifiers from entering test-mode ordinary memory. It is
 // not a DLP classifier: the caller must use invented fixture data only.
-function fixtureText(v) {
+export function fixtureTextValid(v) {
   return (
     typeof v === 'string' &&
     v.startsWith('fixture: ') &&
@@ -71,7 +71,7 @@ function validateValue(kind, v, provenance) {
       between(v.category, ['fact', 'preference']) &&
         between(v.confidence, ['self-reported', 'unverified', 'verified-fixture']) &&
         (v.confidence !== 'verified-fixture' || hash(provenance.evidenceSha256)) &&
-        fixtureText(v.text),
+        fixtureTextValid(v.text),
       'PASS_SYNTHETIC_ONLY'
     );
   } else if (kind === 'ledger') {

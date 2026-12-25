@@ -8,7 +8,7 @@
 
 Fundlix Pass is an independent, local-first Personal Data Passport. Memories, household financial records and insurance records belong to their owner, not a particular model or Agent. Passwords and credentials are a separate, privileged security domain.
 
-**Current status / 当前状态:** P0 implementation candidate. The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. No released package, production vault, real personal-data mode, remote sync backend or Agent integration yet.
+**Current status / 当前状态:** P0 implementation candidate. The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only, synthetic conversation extraction preview. No released package, production vault, real personal-data mode, remote sync backend or Agent integration yet.
 
 ## Try the synthetic core / 免 Key 的合成体验
 
@@ -31,7 +31,7 @@ node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo veri
 
 After the first creation, `verify` reports one active record, one version and one recorded operation. Reopen the same vault with a separate CLI process to read the same ID and revision. The new directory must not already exist; no implicit overwrite or migration. The CLI's published demonstration key is **not a real encryption key-management solution**.
 
-[Record and synchronization contract / 记录与同步协议](docs/records-and-sync.md) · [Security and operating limits / 安全与使用边界](docs/security.md)
+[Record and synchronization contract / 记录与同步协议](docs/records-and-sync.md) · [Security and operating limits / 安全与使用边界](docs/security.md) · [Conversation import preview / 对话导入预览](docs/conversation-import.md)
 
 ## Architecture and design principles / 架构与设计原则
 
@@ -45,7 +45,7 @@ Keep the project independently usable without Fundlix Agent, OpenBao, a model AP
 ## Roadmap / 当前范围与后续
 
 - [#1 P0](https://github.com/hpoenixf/fundlix-pass/issues/1): ordinary locally stored records, explicit export/import and receipt foundations (this candidate is synthetic-only).
-- [#2](https://github.com/hpoenixf/fundlix-pass/issues/2): memory/conversation import, independently reviewable.
+- [#2](https://github.com/hpoenixf/fundlix-pass/issues/2): memory/conversation import; normalized archive and candidate preview are independently reviewable, durable confirmation and Agent recall are not implemented.
 - [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect.
 - [#4](https://github.com/hpoenixf/fundlix-pass/issues/4): owner-reviewed document/OCR extraction.
 - [#5](https://github.com/hpoenixf/fundlix-pass/issues/5): lightweight knowledge collection.
