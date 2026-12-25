@@ -2,7 +2,7 @@
 
 **你的数据护照 · Your Personal Data Passport**
 
-Fundlix Pass is an independent, local-first data foundation for the AI era. Your memories, household financial records and insurance policies belong to you, not a particular model or Agent.
+Fundlix Pass is an independent, local-first data foundation for the AI era. Your memories, personal bills, household financial records, insurance policies, passwords and credentials belong to you, not a particular model or Agent. Privileged secrets are a separate security domain.
 
 ## Design principles
 
@@ -12,7 +12,14 @@ Fundlix Pass is an independent, local-first data foundation for the AI era. Your
 - **Owner-controlled:** explicit scoped access, provenance, revision history, conflict handling, and recoverable writes.
 - **AI-ready:** typed interfaces for Agents; durable writes and receipts, not unverified claims from a chat model.
 
-Initial scope: memory, household ledger and insurance policy records. Other data types can follow once the core contract is stable. OpenBao may be an optional server key provider, not a requirement; service credentials are a separate concern.
+## Architecture
+
+1. Security and storage: encryption, key-provider interfaces, scoped access, auditing, backup and recovery.
+2. Domain records: memory, bills/ledger, insurance policies; separately privileged passwords and credentials.
+3. Data service: validated operations, portable import/export, versioning, synchronization and conflict review.
+4. Adapters: SDK, CLI, MCP and owner-approved text/JSON exports; optional GUI. All share the same core.
+
+Initial milestone: independent ordinary records and secure storage. Privileged secrets are a separate milestone; they must never be exposed by ordinary search, text export, logs or model context. OpenBao may be an optional server key provider, not a requirement. No claim of replacing it before the relevant security contracts are met.
 
 ## Status
 
