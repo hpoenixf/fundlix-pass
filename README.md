@@ -53,3 +53,9 @@ Keep the project independently usable without Fundlix Agent, OpenBao, a model AP
 Privileged secrets are a [separate security milestone #6](https://github.com/hpoenixf/fundlix-pass/issues/6) and require vetted key management and authorization before implementation or use. OpenBao may eventually be an optional server key provider; Pass does not require or replace it. Ordinary exports, logs and model context must never become an unauthorized secret channel. There is no claim of such production qualification yet.
 
 Never commit actual personal records, credentials or raw financial documents. Tests use invented fixture data only.
+
+## Contribution checks / 开发验证
+
+Run `npm test` with Node.js 24.24.0 on Linux before opening a PR. The single GitHub Actions **Verify** job runs the same synthetic tests on pull requests targeting main and main-branch pushes, cancels superseded runs on the same PR/ref, and includes the existing offline package/cold-consumer checks. No model calls, database, external credentials, container or publishing workflow.
+
+使用已资格验证的 Linux + Node.js 24.24.0 一档即可；不需额外 npm pack、安装第三方依赖或付费服务。实际平台与个人数据安全资格保持独立。
