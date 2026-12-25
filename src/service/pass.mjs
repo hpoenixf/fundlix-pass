@@ -1,0 +1,471 @@
+import { randomUUID } from 'node:crypto';
+import { digest, exact, fail, hash, integer, requireThat, same } from '../core/codec.mjs';
+import {
+  MODE,
+  MAX_VERSIONS,
+  kinds,
+  makeVersion,
+  ordered,
+  ownerIdValid,
+  memberIdValid,
+  recordIdValid,
+  membersValid,
+  validateInput,
+  validateHistory
+} from '../domain/records.mjs';
+import { initializeGenerations, generations, MAX_GENERATION } from '../storage/generations.mjs';
+import { keyIdValid } from '../security/sealed.mjs';
+
+const STATE = 'fundlix-pass-state@1';
+const RECEIPT = 'fundlix-pass-receipt@1';
+const EXPORT = 'fundlix-pass-export@1';
+const PREVIEW = 'fundlix-pass-import-preview@1';
+const opId = (v) => typeof v === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/u.test(v);
+const changeView = (r) => ({
+  recordId: r.recordId,
+  memberId: r.memberId,
+  kind: r.kind,
+  revision: r.revision,
+  sha256: r.sha256,
+  status: r.status
+});
+const clone = (v) => structuredClone(v);
+const keyFor = (r) => r.recordId + ':' + r.revision;
+const summaries = (records) => ordered(records).map(changeView);
+const byId = (records) => {
+  const out = new Map();
+  for (const r of records) {
+    if (!out.has(r.recordId)) out.set(r.recordId, []);
+    out.get(r.recordId).push(r);
+  }
+  return out;
+};
+
+function validateReceipt(receipt, state, number) {
+  exact(
+    receipt,
+    ['schemaVersion', 'ownerId', 'operationId', 'requestSha256', 'generation', 'result', 'changes'],
+    'PASS_INTEGRITY'
+  );
+  requireThat(
+    receipt.schemaVersion === RECEIPT &&
+      receipt.ownerId === state.ownerId &&
+      opId(receipt.operationId) &&
+      hash(receipt.requestSha256) &&
+      receipt.generation === number &&
+      Array.isArray(receipt.changes) &&
+      receipt.changes.length <= MAX_VERSIONS &&
+      receipt.result === (receipt.changes.length ? 'committed' : 'no-change'),
+    'PASS_INTEGRITY'
+  );
+  for (const c of receipt.changes) {
+    exact(c, ['recordId', 'memberId', 'kind', 'revision', 'sha256', 'status'], 'PASS_INTEGRITY');
+    requireThat(
+      recordIdValid(c.recordId) &&
+        state.members.includes(c.memberId) &&
+        kinds.includes(c.kind) &&
+        integer(c.revision, 1, MAX_VERSIONS) &&
+        hash(c.sha256) &&
+        ['active', 'deleted'].includes(c.status),
+      'PASS_INTEGRITY'
+    );
+  }
+}
+function stateValidator(ownerId) {
+  return (state, prior) => {
+    exact(
+      state,
+      [
+        'schemaVersion',
+        'mode',
+        'ownerId',
+        'members',
+        'generation',
+        'previousFileSha256',
+        'records',
+        'receipts'
+      ],
+      'PASS_INTEGRITY'
+    );
+    requireThat(
+      state.schemaVersion === STATE && state.mode === MODE && state.ownerId === ownerId,
+      'PASS_SCOPE_DENIED'
+    );
+    requireThat(
+      membersValid(state.members) &&
+        same(state.members, [...state.members].sort()) &&
+        integer(state.generation, 0, MAX_GENERATION) &&
+        Array.isArray(state.receipts) &&
+        state.receipts.length === state.generation,
+      'PASS_INTEGRITY'
+    );
+    validateHistory(state.records, ownerId, state.members);
+    const ops = new Set();
+    for (let i = 0; i < state.receipts.length; i++) {
+      const r = state.receipts[i];
+      validateReceipt(r, state, i + 1);
+      requireThat(!ops.has(r.operationId), 'PASS_INTEGRITY');
+      ops.add(r.operationId);
+    }
+    if (!prior) {
+      requireThat(
+        state.generation === 0 &&
+          state.previousFileSha256 === null &&
+          state.records.length === 0 &&
+          state.receipts.length === 0,
+        'PASS_HISTORY_INCOMPLETE'
+      );
+      return;
+    }
+    requireThat(
+      hash(state.previousFileSha256) &&
+        state.generation === prior.generation + 1 &&
+        same(state.members, prior.members) &&
+        same(state.receipts.slice(0, -1), prior.receipts),
+      'PASS_HISTORY_INCOMPLETE'
+    );
+    const records = new Map(state.records.map((r) => [keyFor(r), r]));
+    for (const r of prior.records) {
+      requireThat(
+        records.has(keyFor(r)) && same(records.get(keyFor(r)), r),
+        'PASS_HISTORY_INCOMPLETE'
+      );
+      records.delete(keyFor(r));
+    }
+    requireThat(
+      same(state.receipts.at(-1).changes, summaries([...records.values()])),
+      'PASS_INTEGRITY'
+    );
+  };
+}
+
+function checkBinding({ mode, ownerId, keyId, keyProvider, directory }) {
+  requireThat(mode === MODE && ownerIdValid(ownerId), 'PASS_SYNTHETIC_ONLY');
+  requireThat(
+    typeof directory === 'string' &&
+      directory.length > 0 &&
+      keyIdValid(keyId) &&
+      typeof keyProvider === 'function',
+    'PASS_KEY_REQUIRED'
+  );
+}
+function makeStorage(options) {
+  checkBinding(options);
+  return generations({ ...options, validateState: stateValidator(options.ownerId) });
+}
+
+export function initPass(options, input) {
+  checkBinding(options);
+  exact(input, ['members']);
+  requireThat(membersValid(input.members), 'PASS_SCOPE_DENIED');
+  // If validation fails above, no directory has been created.
+  const storage = initializeGenerations(
+    { ...options, validateState: stateValidator(options.ownerId) },
+    {
+      schemaVersion: STATE,
+      mode: MODE,
+      ownerId: options.ownerId,
+      members: [...input.members].sort(),
+      generation: 0,
+      previousFileSha256: null,
+      records: [],
+      receipts: []
+    }
+  );
+  try {
+    const { state } = storage.read({ durable: true });
+    return {
+      status: 'initialized',
+      ownerId: state.ownerId,
+      generation: state.generation,
+      mode: state.mode
+    };
+  } catch {
+    fail('PASS_OUTCOME_UNKNOWN');
+  }
+}
+
+function selection(value, members) {
+  requireThat(membersValid(value) && value.every((v) => members.includes(v)), 'PASS_SCOPE_DENIED');
+  return [...value].sort();
+}
+function uniqueIds(ids) {
+  requireThat(
+    Array.isArray(ids) &&
+      ids.length >= 1 &&
+      ids.length <= MAX_VERSIONS &&
+      Object.keys(ids).length === ids.length &&
+      [...ids].every(recordIdValid) &&
+      new Set(ids).size === ids.length,
+    'PASS_SELECTION_REQUIRED'
+  );
+  return [...ids].sort();
+}
+function headFor(state, recordId, memberId) {
+  requireThat(
+    recordIdValid(recordId) && memberIdValid(memberId) && state.members.includes(memberId),
+    'PASS_SCOPE_DENIED'
+  );
+  const head = state.records.findLast((r) => r.recordId === recordId && r.memberId === memberId);
+  requireThat(head, 'PASS_NOT_FOUND');
+  return head;
+}
+function validateMutation(input, fields) {
+  exact(input, ['operationId', 'expectedGeneration', ...fields], 'PASS_INVALID_OPERATION');
+  requireThat(
+    opId(input.operationId) && integer(input.expectedGeneration, 0, MAX_GENERATION),
+    'PASS_INVALID_OPERATION'
+  );
+}
+function checkedBundle(bundle, state) {
+  exact(
+    bundle,
+    ['schemaVersion', 'mode', 'ownerId', 'members', 'records', 'sha256'],
+    'PASS_IMPORT_INVALID'
+  );
+  requireThat(bundle.schemaVersion === EXPORT && bundle.mode === MODE, 'PASS_SYNTHETIC_ONLY');
+  requireThat(bundle.ownerId === state.ownerId, 'PASS_SCOPE_DENIED');
+  const members = selection(bundle.members, state.members);
+  requireThat(same(members, bundle.members), 'PASS_IMPORT_INVALID');
+  requireThat(
+    Array.isArray(bundle.records) &&
+      bundle.records.length >= 1 &&
+      bundle.records.length <= MAX_VERSIONS &&
+      hash(bundle.sha256),
+    'PASS_IMPORT_INVALID'
+  );
+  validateHistory(bundle.records, state.ownerId, members);
+  const { sha256, ...body } = bundle;
+  requireThat(digest(body) === sha256, 'PASS_IMPORT_INTEGRITY');
+  return bundle;
+}
+
+function planImport(bundle, state) {
+  checkedBundle(bundle, state);
+  const original = byId(state.records);
+  const incoming = byId(bundle.records);
+  const rows = [],
+    additions = [];
+  for (const [recordId, versions] of incoming) {
+    const local = original.get(recordId) ?? [];
+    const common = Math.min(local.length, versions.length);
+    const conflict = local.slice(0, common).some((r, i) => r.sha256 !== versions[i].sha256);
+    const status = conflict
+      ? 'conflict'
+      : !local.length
+        ? 'new'
+        : versions.length > local.length
+          ? 'advance'
+          : versions.length < local.length
+            ? 'older'
+            : 'already-current';
+    rows.push({ recordId, status, localRevision: local.length, incomingRevision: versions.length });
+    if (!conflict) additions.push(...versions.slice(local.length));
+  }
+  const eligible =
+    !rows.some((r) => r.status === 'conflict') &&
+    state.records.length + additions.length <= MAX_VERSIONS;
+  const body = {
+    schemaVersion: PREVIEW,
+    ownerId: state.ownerId,
+    expectedGeneration: state.generation,
+    bundleSha256: bundle.sha256,
+    eligible,
+    rows
+  };
+  return { preview: { ...body, sha256: digest(body) }, additions };
+}
+
+// The owner of authorization is the explicit local synthetic vault binding;
+// callers cannot pass a different owner/member namespace to an operation.
+export function openPass(options) {
+  const storage = makeStorage(options);
+  const { ownerId } = options;
+  function readState(durable = false) {
+    return storage.read({ durable }).state;
+  }
+  // Make wrong owner/key or missing history fail at open, not silently initialize.
+  readState();
+  function verifiedReceipt(state, id, requestSha256) {
+    const found = state.receipts.find((r) => r.operationId === id);
+    if (!found) return null;
+    requireThat(found.requestSha256 === requestSha256, 'PASS_OPERATION_CONFLICT');
+    return clone(found);
+  }
+  function mutate(action, input, build) {
+    const original = storage.read({ durable: true });
+    const { state } = original;
+    const requestSha256 = digest([action, input]);
+    const previous = verifiedReceipt(state, input.operationId, requestSha256);
+    if (previous) return previous;
+    requireThat(input.expectedGeneration === state.generation, 'PASS_GENERATION_CONFLICT');
+    requireThat(state.generation < MAX_GENERATION, 'PASS_LIMIT');
+    const additions = clone(build(state, input));
+    requireThat(state.records.length + additions.length <= MAX_VERSIONS, 'PASS_LIMIT');
+    const receipt = {
+      schemaVersion: RECEIPT,
+      ownerId,
+      operationId: input.operationId,
+      requestSha256,
+      generation: state.generation + 1,
+      result: additions.length ? 'committed' : 'no-change',
+      changes: summaries(additions)
+    };
+    const next = {
+      ...state,
+      generation: receipt.generation,
+      previousFileSha256: original.fileSha256,
+      records: ordered([...state.records, ...additions]),
+      receipts: [...state.receipts, receipt]
+    };
+    try {
+      storage.append(original, next);
+    } catch (e) {
+      if (e?.code !== 'PASS_GENERATION_CONFLICT') throw e;
+      // A racing identical operation may already have committed. Return only
+      // its independently read original receipt. A different operation is stale.
+      const observed = verifiedReceipt(readState(true), input.operationId, requestSha256);
+      if (observed) return observed;
+      fail('PASS_GENERATION_CONFLICT');
+    }
+    // A missing readback after publish is not an ordinary failure to replay.
+    try {
+      const observed = verifiedReceipt(readState(true), input.operationId, requestSha256);
+      requireThat(observed, 'PASS_OUTCOME_UNKNOWN');
+      return observed;
+    } catch {
+      fail('PASS_OUTCOME_UNKNOWN');
+    }
+  }
+
+  return Object.freeze({
+    verify() {
+      const state = readState();
+      const latest = [...byId(state.records).values()].map((rows) => rows.at(-1));
+      return {
+        status: 'verified',
+        mode: MODE,
+        ownerId,
+        generation: state.generation,
+        active: latest.filter((r) => r.status === 'active').length,
+        deleted: latest.filter((r) => r.status === 'deleted').length,
+        versions: state.records.length,
+        operations: state.receipts.length
+      };
+    },
+    create(input) {
+      validateMutation(input, ['input']);
+      validateInput(input.input, readState().members);
+      return mutate('create', clone(input), (state, request) => {
+        validateInput(request.input, state.members);
+        return [makeVersion({ ownerId, input: request.input, recordId: randomUUID() })];
+      });
+    },
+    update(input) {
+      validateMutation(input, ['recordId', 'expectedSha256', 'input']);
+      requireThat(
+        recordIdValid(input.recordId) && hash(input.expectedSha256),
+        'PASS_INVALID_OPERATION'
+      );
+      validateInput(input.input, readState().members);
+      return mutate('update', clone(input), (state, request) => {
+        const spec = validateInput(request.input, state.members);
+        const prior = headFor(state, request.recordId, spec.memberId);
+        requireThat(
+          prior.status === 'active' &&
+            prior.sha256 === request.expectedSha256 &&
+            prior.kind === spec.kind,
+          'PASS_RECORD_CONFLICT'
+        );
+        return [makeVersion({ ownerId, input: spec, recordId: request.recordId, prior })];
+      });
+    },
+    remove(input) {
+      validateMutation(input, ['recordId', 'memberId', 'expectedSha256']);
+      requireThat(
+        recordIdValid(input.recordId) &&
+          memberIdValid(input.memberId) &&
+          hash(input.expectedSha256),
+        'PASS_INVALID_OPERATION'
+      );
+      return mutate('delete', clone(input), (state, request) => {
+        const prior = headFor(state, request.recordId, request.memberId);
+        requireThat(
+          prior.status === 'active' && prior.sha256 === request.expectedSha256,
+          'PASS_RECORD_CONFLICT'
+        );
+        return [
+          makeVersion({ ownerId, input: prior, recordId: prior.recordId, prior, deleting: true })
+        ];
+      });
+    },
+    read(input) {
+      exact(input, ['recordId', 'memberId', 'revision'], 'PASS_INVALID_OPERATION');
+      const state = readState();
+      const head = headFor(state, input.recordId, input.memberId);
+      if (input.revision === null) return clone(head);
+      requireThat(integer(input.revision, 1, MAX_VERSIONS), 'PASS_INVALID_OPERATION');
+      const record = state.records.find(
+        (r) =>
+          r.recordId === input.recordId &&
+          r.memberId === input.memberId &&
+          r.revision === input.revision
+      );
+      requireThat(record, 'PASS_NOT_FOUND');
+      return clone(record);
+    },
+    list(input) {
+      exact(input, ['members', 'kind', 'includeDeleted'], 'PASS_INVALID_OPERATION');
+      const state = readState();
+      const members = selection(input.members, state.members);
+      requireThat(
+        (input.kind === null || kinds.includes(input.kind)) &&
+          typeof input.includeDeleted === 'boolean',
+        'PASS_INVALID_OPERATION'
+      );
+      return clone(
+        [...byId(state.records).values()]
+          .map((rows) => rows.at(-1))
+          .filter(
+            (r) =>
+              members.includes(r.memberId) &&
+              (input.kind === null || input.kind === r.kind) &&
+              (input.includeDeleted || r.status === 'active')
+          )
+      );
+    },
+    receipt(input) {
+      exact(input, ['operationId'], 'PASS_INVALID_OPERATION');
+      requireThat(opId(input.operationId), 'PASS_INVALID_OPERATION');
+      return clone(
+        readState(true).receipts.find((r) => r.operationId === input.operationId) ?? null
+      );
+    },
+    exportRecords(input) {
+      exact(input, ['members', 'recordIds'], 'PASS_SELECTION_REQUIRED');
+      const state = readState();
+      const members = selection(input.members, state.members),
+        ids = uniqueIds(input.recordIds);
+      const records = state.records.filter(
+        (r) => ids.includes(r.recordId) && members.includes(r.memberId)
+      );
+      requireThat(new Set(records.map((r) => r.recordId)).size === ids.length, 'PASS_SCOPE_DENIED');
+      const body = { schemaVersion: EXPORT, mode: MODE, ownerId, members, records };
+      return clone({ ...body, sha256: digest(body) });
+    },
+    previewImport(bundle) {
+      return clone(planImport(clone(bundle), readState()).preview);
+    },
+    commitImport(input) {
+      validateMutation(input, ['bundle', 'previewSha256']);
+      requireThat(hash(input.previewSha256), 'PASS_IMPORT_INVALID');
+      checkedBundle(input.bundle, readState());
+      return mutate('import', clone(input), (state, request) => {
+        const { preview, additions } = planImport(request.bundle, state);
+        requireThat(preview.sha256 === request.previewSha256, 'PASS_PREVIEW_CHANGED');
+        requireThat(preview.eligible, 'PASS_IMPORT_CONFLICT');
+        return additions;
+      });
+    }
+  });
+}

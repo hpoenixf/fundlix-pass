@@ -1,0 +1,20 @@
+{
+  "name": "@fundlix/pass",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=24.24.0 <25"
+  },
+  "exports": {
+    ".": "./src/service/pass.mjs"
+  },
+  "bin": {
+    "fundlix-pass": "./src/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "pass": "node src/cli.mjs"
+  }
+}

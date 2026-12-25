@@ -1,28 +1,55 @@
 # Fundlix Pass
 
-**你的数据护照 · Your Personal Data Passport**
+**AI 时代的个人数据同步与保护 · Personal data sync and protection for the AI era**
 
-Fundlix Pass is an independent, local-first data foundation for the AI era. Your memories, personal bills, household financial records, insurance policies, passwords and credentials belong to you, not a particular model or Agent. Privileged secrets are a separate security domain.
+> 你的数据，应该跟着你，而不是跟着 AI。
+>
+> Your data should follow you, not your AI.
 
-## Design principles
+Fundlix Pass is an independent, local-first Personal Data Passport. Memories, household financial records and insurance records belong to their owner, not a particular model or Agent. Passwords and credentials are a separate, privileged security domain.
 
-- **Independent:** usable without Fundlix Agent, OpenBao, model APIs or a cloud account.
-- **Zero third-party runtime dependencies:** use the standard library for the core.
-- **Portable:** documented, versioned records; verified import/export and synchronization.
-- **Owner-controlled:** explicit scoped access, provenance, revision history, conflict handling, and recoverable writes.
-- **AI-ready:** typed interfaces for Agents; durable writes and receipts, not unverified claims from a chat model.
+**Current status / 当前状态:** P0 implementation candidate. The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. No released package, production vault, real personal-data mode, remote sync backend or Agent integration yet.
 
-## Architecture
+## Try the synthetic core / 免 Key 的合成体验
 
-1. Security and storage: encryption, key-provider interfaces, scoped access, auditing, backup and recovery.
-2. Domain records: memory, bills/ledger, insurance policies; separately privileged passwords and credentials.
-3. Data service: validated operations, portable import/export, versioning, synchronization and conflict review.
-4. Adapters: SDK, CLI, MCP and owner-approved text/JSON exports; optional GUI. All share the same core.
+Use Node.js 24.24.0 on a local Linux filesystem supporting ordinary file permissions, same-directory hard links and directory fsync. No third-party runtime dependencies, cloud account, database, model API or dependency installation.
 
-Initial milestone: independent ordinary records and secure storage. Privileged secrets are a separate milestone; they must never be exposed by ordinary search, text export, logs or model context. OpenBao may be an optional server key provider, not a requirement. No claim of replacing it before the relevant security contracts are met.
+只需 Node.js 24.24.0。本次仅验收 Linux 本地合成数据；不要输入真实个人资料、密码、密钥、账单或保单原件。
 
-## Status
+```sh
+npm test
+node src/cli.mjs --help
 
-Design phase. No released package, supported sync backend, or production feature yet. See [P0 design and acceptance](https://github.com/hpoenixf/fundlix-pass/issues/1).
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo init \
+  < examples/fixture-members.json
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo create \
+  < examples/fixture-memory.json
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo list \
+  < examples/fixture-list.json
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo verify
+```
 
-Never commit actual personal records, credentials or raw financial documents. Tests use synthetic data only.
+After the first creation, `verify` reports one active record, one version and one recorded operation. Reopen the same vault with a separate CLI process to read the same ID and revision. The new directory must not already exist; no implicit overwrite or migration. The CLI's published demonstration key is **not a real encryption key-management solution**.
+
+[Record and synchronization contract / 记录与同步协议](docs/records-and-sync.md) · [Security and operating limits / 安全与使用边界](docs/security.md)
+
+## Architecture and design principles / 架构与设计原则
+
+1. **Security and storage / 安全与存储:** a standard authenticated-encryption envelope, an injected key-provider interface and immutable local generations. Owner binding, durable compare-and-swap and receipt readback are explicit. Real key management, identity, rotation, retention and incident recovery remain separate qualifications.
+2. **Domain records / 领域记录:** typed ordinary memories, ledger events and insurance policies. Preserve provenance, member, revision, amounts and dates. Credentials and passwords are not ordinary memories or a supported record kind.
+3. **Data service / 数据服务:** validated create, read, list, update, tombstone, selected export, preview and atomic import with conflicts. A durable receipt exists only after the original local commit is verified. Sync is an explicit file exchange, not a background service.
+4. **Host interfaces / 接入层:** the current zero-dependency library and CLI share the exact service. Future owner-approved text/JSON outputs, MCP, optional GUI, OCR and Agent integration are separate adapters, not alternative storage owners.
+
+Keep the project independently usable without Fundlix Agent, OpenBao, a model API, cloud account or remote database. Use a public, documented, versioned portable record contract; do not claim compatibility or external-service availability without verification.
+
+## Roadmap / 当前范围与后续
+
+- [#1 P0](https://github.com/hpoenixf/fundlix-pass/issues/1): ordinary locally stored records, explicit export/import and receipt foundations (this candidate is synthetic-only).
+- [#2](https://github.com/hpoenixf/fundlix-pass/issues/2): memory/conversation import, independently reviewable.
+- [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect.
+- [#4](https://github.com/hpoenixf/fundlix-pass/issues/4): owner-reviewed document/OCR extraction.
+- [#5](https://github.com/hpoenixf/fundlix-pass/issues/5): lightweight knowledge collection.
+
+Privileged secrets are a [separate security milestone #6](https://github.com/hpoenixf/fundlix-pass/issues/6) and require vetted key management and authorization before implementation or use. OpenBao may eventually be an optional server key provider; Pass does not require or replace it. Ordinary exports, logs and model context must never become an unauthorized secret channel. There is no claim of such production qualification yet.
+
+Never commit actual personal records, credentials or raw financial documents. Tests use invented fixture data only.

@@ -1,0 +1,18 @@
+{
+  "operationId": "example-create-one",
+  "expectedGeneration": 0,
+  "input": {
+    "kind": "memory",
+    "memberId": "fixture-member-main",
+    "provenance": {
+      "source": "synthetic-fixture",
+      "asOf": "2026-01-01",
+      "evidenceSha256": null
+    },
+    "value": {
+      "category": "preference",
+      "confidence": "self-reported",
+      "text": "fixture: prefers dewdrop tea"
+    }
+  }
+}
