@@ -8,11 +8,11 @@
 
 Fundlix Pass is an independent, local-first Personal Data Passport. Memories, household financial records and insurance records belong to their owner, not a particular model or Agent. Passwords and credentials are a separate, privileged security domain.
 
-**Current status / 当前状态:** P0 implementation candidate. The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only, synthetic conversation extraction preview. No released package, production vault, real personal-data mode, remote sync backend or Agent integration yet.
+**Current status / 当前状态:** P0 implementation candidate. The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only, synthetic conversation extraction preview and a one-record local stdio MCP adapter. No released package, production vault, real personal-data mode, remote sync backend or Agent integration yet.
 
 ## Try the synthetic core / 免 Key 的合成体验
 
-Use Node.js 24.24.0 on a local Linux filesystem supporting ordinary file permissions, same-directory hard links and directory fsync. No third-party runtime dependencies, cloud account, database, model API or dependency installation.
+The commands below run from a source checkout (fixture examples are not shipped in the package). Use Node.js 24.24.0 on a local Linux filesystem supporting ordinary file permissions, same-directory hard links and directory fsync. No third-party runtime dependencies, cloud account, database, model API or dependency installation.
 
 只需 Node.js 24.24.0。本次仅验收 Linux 本地合成数据；不要输入真实个人资料、密码、密钥、账单或保单原件。
 
@@ -31,14 +31,14 @@ node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo veri
 
 After the first creation, `verify` reports one active record, one version and one recorded operation. Reopen the same vault with a separate CLI process to read the same ID and revision. The new directory must not already exist; no implicit overwrite or migration. The CLI's published demonstration key is **not a real encryption key-management solution**.
 
-[Record and synchronization contract / 记录与同步协议](docs/records-and-sync.md) · [Security and operating limits / 安全与使用边界](docs/security.md) · [Conversation import preview / 对话导入预览](docs/conversation-import.md)
+[Record and synchronization contract / 记录与同步协议](docs/records-and-sync.md) · [Security and operating limits / 安全与使用边界](docs/security.md) · [Conversation import preview / 对话导入预览](docs/conversation-import.md) · [Local read-only MCP / 本地只读 MCP](docs/mcp-stdio.md)
 
 ## Architecture and design principles / 架构与设计原则
 
 1. **Security and storage / 安全与存储:** a standard authenticated-encryption envelope, an injected key-provider interface and immutable local generations. Owner binding, durable compare-and-swap and receipt readback are explicit. Real key management, identity, rotation, retention and incident recovery remain separate qualifications.
 2. **Domain records / 领域记录:** typed ordinary memories, ledger events and insurance policies. Preserve provenance, member, revision, amounts and dates. Credentials and passwords are not ordinary memories or a supported record kind.
 3. **Data service / 数据服务:** validated create, read, list, update, tombstone, selected export, preview and atomic import with conflicts. A durable receipt exists only after the original local commit is verified. Sync is an explicit file exchange, not a background service.
-4. **Host interfaces / 接入层:** the current zero-dependency library and CLI share the exact service. Future owner-approved text/JSON outputs, MCP, optional GUI, OCR and Agent integration are separate adapters, not alternative storage owners.
+4. **Host interfaces / 接入层:** the current zero-dependency SDK, CLI and explicitly selected read-only stdio MCP share the exact service in one private npm package candidate. Future owner-approved text/JSON outputs, additional MCP tools, optional GUI, OCR and Agent integration are separate adapters, not alternative storage owners.
 
 Keep the project independently usable without Fundlix Agent, OpenBao, a model API, cloud account or remote database. Use a public, documented, versioned portable record contract; do not claim compatibility or external-service availability without verification.
 
@@ -46,7 +46,7 @@ Keep the project independently usable without Fundlix Agent, OpenBao, a model AP
 
 - [#1 P0](https://github.com/hpoenixf/fundlix-pass/issues/1): ordinary locally stored records, explicit export/import and receipt foundations (this candidate is synthetic-only).
 - [#2](https://github.com/hpoenixf/fundlix-pass/issues/2): memory/conversation import; normalized archive and candidate preview are independently reviewable, durable confirmation and Agent recall are not implemented.
-- [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect.
+- [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect; one-record local read-only stdio MCP and offline package qualification only, no vendor integration.
 - [#4](https://github.com/hpoenixf/fundlix-pass/issues/4): owner-reviewed document/OCR extraction.
 - [#5](https://github.com/hpoenixf/fundlix-pass/issues/5): lightweight knowledge collection.
 

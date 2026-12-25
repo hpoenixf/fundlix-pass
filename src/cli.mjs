@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { canonical, exact, parseJson, publicCode, requireThat } from './core/codec.mjs';
 import { initPass, openPass } from './service/pass.mjs';
-import { publicFixtureKeyProvider } from './security/sealed.mjs';
+import { syntheticPassOptions } from './synthetic.mjs';
 import {
   prepareConversationExtraction,
   previewConversationExtraction
@@ -12,6 +12,7 @@ const HELP = `Fundlix Pass (synthetic candidate only)
 Usage: fundlix-pass --synthetic --vault NEW_OR_EXISTING_DIR --owner fixture-owner-ID COMMAND
 Commands: init create read list update delete export preview-import commit-import receipt verify
 Read-only conversation commands: prepare-extraction preview-extraction
+Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
 Supply a single bounded JSON document on stdin for every command except verify.
 No model, network, account, password manager or real personal-data mode.
 The CLI uses a public demonstration key: never put real records in it.
@@ -58,13 +59,7 @@ try {
       'PASS_USAGE'
     );
     const command = args[5],
-      options = {
-        mode: 'synthetic',
-        directory: args[2],
-        ownerId: args[4],
-        keyId: 'fixture-key-cli',
-        keyProvider: publicFixtureKeyProvider
-      };
+      options = syntheticPassOptions(args[2], args[4]);
     let result;
     if (command === 'init') result = initPass(options, await input());
     else {

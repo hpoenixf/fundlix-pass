@@ -1,0 +1,75 @@
+# Pass Connect: local synthetic MCP
+
+One private package, `@fundlix/pass` (version `0.0.0` development candidate), exposes the existing SDK, `fundlix-pass` CLI and `fundlix-pass-mcp` local process. All three use the same record service. This is an offline contract test for [#3](https://github.com/hpoenixf/fundlix-pass/issues/3), not a published npm release, production integration, full MCP implementation or real account authorization.
+
+## Explicit one-record opt-in
+
+The local operator selects an existing synthetic vault, its owner, one member and an exact record UUID. The process may return only that record's current active revision. Launch it only for a local trusted client authorized to receive that fixture; closing the process ends this selection. The process does not discover a vault or pick a default owner, expand its selected scope, use a remote URL, or configure clients automatically.
+
+```sh
+# Local source tree; install steps below are for the same candidate tarball.
+node src/mcp/stdio.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo \
+  --member fixture-member-main --record RECORD_UUID
+```
+
+Replace `RECORD_UUID` with a selected active fixture record ID from the existing CLI read/create receipt. The installed executable is `fundlix-pass-mcp` with exactly those arguments. No separate application, daemon, listening port, credential, build/compiler or container. This candidate's key derivation is publicly known and **must not protect real information**. There is no OS security or client identity attestation beyond the existing synthetic local binding.
+
+The process refuses nonexistent, foreign, or deleted selections before starting protocol operations. After startup it checks the current record via the original service on each call; a later tombstone or store read failure is not replaced by stale data. It never exposes old revisions, list/search, writes, imports, receipts, secret-domain operations, configuration or unrestricted file access. A client cannot override owner, member, record or vault via a message. The operator must only launch for a vetted client: returned record text is untrusted data, and the client may retain or forward it outside the process.
+
+## Protocol surface
+
+The implemented subset is pinned to official MCP specification 2025-11-25: [transport](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports), [lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [messages](https://modelcontextprotocol.io/specification/2025-11-25/basic), [tools](https://modelcontextprotocol.io/specification/2025-11-25/server/tools), and [ping](https://modelcontextprotocol.io/specification/2025-11-25/basic/utilities/ping). UTF-8 JSON-RPC messages are newline-delimited over stdin/stdout. No separate Content-Length framing. Initialize negotiates the single supported version and advertises only tools; the client must then send the initialized notification. A ping is supported. The connection closes at EOF; no custom shutdown RPC.
+
+An isolated in-process client fixture can send the following four lines to a successfully launched process (each line is a complete message):
+
+```json
+{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"fixture-client","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+{"jsonrpc":"2.0","id":2,"method":"tools/list"}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"read_context","arguments":{}}}
+```
+
+Only `read_context` is listed, with an empty argument object and read-only annotation. A successful response contains the same exact typed Pass record in `structuredContent` and serialized JSON text content. The empty argument contract is enforced, not just documented. RPC errors cover malformed requests/frames, unknown methods/tools, duplicate request IDs and premature operation. Read failures and rejected scope overrides are tool errors, not successful results. Valid notifications do not get responses. Stdout contains only protocol messages; stderr contains at most a stable sanitized startup/transport error code. Requests are processed serially, at most 16 KiB per frame, 128 frames per process and 32 selected record reads; this bounds the local fixture session and is not a production network rate limiter.
+
+No supported-vendor MCP client has been verified yet. No HTTP/SSE, sampling, elicitation, resources, prompts, lifecycle task features or automatic connection setup is implemented.
+
+## One candidate package: offline consumer
+
+In a source checkout on qualified Linux + Node 24.24.0, use `npm test` to run the actual local tarball and clean-install qualification. To make a local tarball:
+
+```sh
+npm pack --dry-run --json --ignore-scripts --offline
+npm pack --json --ignore-scripts --offline
+```
+
+Install the resulting `fundlix-pass-0.0.0.tgz` in an empty consumer directory on the same qualified host. Establish its own package boundary so npm cannot select a parent project, with no dependency fetch or installs elsewhere:
+
+```sh
+printf '%s\n' '{"private":true,"type":"module"}' > package.json
+npm --prefix "$PWD" install --offline --ignore-scripts --no-audit --no-fund --package-lock=false /absolute/path/fundlix-pass-0.0.0.tgz
+```
+
+The package deliberately ships only the explicit runtime files and contract documentation plus npm's README/package metadata. Source checkout examples and tests, caches, vaults, keys/credential files, logs and repository metadata are excluded.
+
+For the installed SDK, use its actual public imports:
+
+```js
+import { openPass } from '@fundlix/pass';
+import { syntheticPassOptions } from '@fundlix/pass/synthetic';
+
+const pass = openPass(syntheticPassOptions('./demo-pass', 'fixture-owner-demo'));
+const record = pass.read({
+  memberId: 'fixture-member-main',
+  recordId: 'REPLACE_WITH_SELECTED_FIXTURE_UUID',
+  revision: null
+});
+```
+
+The installed CLI commands are under the consumer's `node_modules/.bin/`; its source checkout fixture examples are not packaged. Create a fresh fixture vault with an explicit JSON input, for example:
+
+```sh
+printf '%s\n' '{"members":["fixture-member-main"]}' | ./node_modules/.bin/fundlix-pass --synthetic --vault ./demo-pass --owner fixture-owner-demo init
+printf '%s\n' '{"operationId":"demo-one","expectedGeneration":0,"input":{"kind":"memory","memberId":"fixture-member-main","provenance":{"source":"synthetic-fixture","asOf":"2026-01-31","evidenceSha256":null},"value":{"category":"preference","confidence":"unverified","text":"fixture: prefers dewdrop tea"}}}' | ./node_modules/.bin/fundlix-pass --synthetic --vault ./demo-pass --owner fixture-owner-demo create
+```
+
+This is a local candidate, not an instruction to publish it or install from the public registry. Tests compare the full record returned by the installed SDK, CLI and stdio process, without a model or vendor client. Mac, Windows, real identity/security, real personal-data mode, hosted or remote sync and any integration with an existing AI service are unqualified.
