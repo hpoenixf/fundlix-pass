@@ -10,6 +10,8 @@ Fundlix Pass is an independent, local-first Personal Data Passport. Memories, ho
 
 **Current status / 当前状态:** Experimental, synthetic-only P0 candidate / 实验版本，仅合成数据。 The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only, synthetic conversation extraction preview and a one-record local stdio MCP adapter. MIT-licensed source; the npm candidate remains private and unpublished. No production vault, real personal-data mode, remote sync backend or Agent integration yet.
 
+[Developer docs](https://fundlix.net/developers/pass/) · [开发者文档](https://fundlix.net/zh-CN/developers/pass/)
+
 ## Try the synthetic core / 免 Key 的合成体验
 
 The commands below run from a source checkout (fixture examples are not shipped in the package). Use Node.js 24.24.0 on a local Linux filesystem supporting ordinary file permissions, same-directory hard links and directory fsync. No third-party runtime dependencies, cloud account, database, model API or dependency installation.
