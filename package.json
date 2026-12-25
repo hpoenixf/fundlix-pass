@@ -8,7 +8,8 @@
     "node": ">=24.24.0 <25"
   },
   "exports": {
-    ".": "./src/service/pass.mjs"
+    ".": "./src/service/pass.mjs",
+    "./conversation-import": "./src/import/conversation.mjs"
   },
   "bin": {
     "fundlix-pass": "./src/cli.mjs"

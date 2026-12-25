@@ -1,12 +1,17 @@
 #!/usr/bin/env node
-import { canonical, parseJson, publicCode, requireThat } from './core/codec.mjs';
+import { canonical, exact, parseJson, publicCode, requireThat } from './core/codec.mjs';
 import { initPass, openPass } from './service/pass.mjs';
 import { publicFixtureKeyProvider } from './security/sealed.mjs';
+import {
+  prepareConversationExtraction,
+  previewConversationExtraction
+} from './import/conversation.mjs';
 
 const MAX_INPUT = 1024 * 1024;
 const HELP = `Fundlix Pass (synthetic candidate only)
 Usage: fundlix-pass --synthetic --vault NEW_OR_EXISTING_DIR --owner fixture-owner-ID COMMAND
 Commands: init create read list update delete export preview-import commit-import receipt verify
+Read-only conversation commands: prepare-extraction preview-extraction
 Supply a single bounded JSON document on stdin for every command except verify.
 No model, network, account, password manager or real personal-data mode.
 The CLI uses a public demonstration key: never put real records in it.
@@ -33,7 +38,9 @@ const commands = new Set([
   'preview-import',
   'commit-import',
   'receipt',
-  'verify'
+  'verify',
+  'prepare-extraction',
+  'preview-extraction'
 ]);
 try {
   const args = process.argv.slice(2);
@@ -65,18 +72,49 @@ try {
       if (command === 'verify') result = pass.verify();
       else {
         const value = await input();
-        const methods = {
-          create: pass.create,
-          read: pass.read,
-          list: pass.list,
-          update: pass.update,
-          delete: pass.remove,
-          export: pass.exportRecords,
-          'preview-import': pass.previewImport,
-          'commit-import': pass.commitImport,
-          receipt: pass.receipt
-        };
-        result = methods[command](value);
+        if (command === 'prepare-extraction' || command === 'preview-extraction') {
+          exact(
+            value,
+            [
+              'members',
+              'archive',
+              'selectedMessageIds',
+              ...(command === 'preview-extraction' ? ['extraction'] : [])
+            ],
+            'PASS_EXTRACTION_INVALID'
+          );
+          const scope = { mode: options.mode, ownerId: options.ownerId, members: value.members };
+          // Existing service owns scope and the current-memory read. Preview
+          // never invokes a mutation or stores the archive, packet or proposal.
+          const current = pass.list({
+            members: value.members,
+            kind: 'memory',
+            includeDeleted: false
+          });
+          result =
+            command === 'prepare-extraction'
+              ? prepareConversationExtraction(scope, value.archive, value.selectedMessageIds)
+              : previewConversationExtraction(
+                  scope,
+                  value.archive,
+                  value.selectedMessageIds,
+                  value.extraction,
+                  current
+                );
+        } else {
+          const methods = {
+            create: pass.create,
+            read: pass.read,
+            list: pass.list,
+            update: pass.update,
+            delete: pass.remove,
+            export: pass.exportRecords,
+            'preview-import': pass.previewImport,
+            'commit-import': pass.commitImport,
+            receipt: pass.receipt
+          };
+          result = methods[command](value);
+        }
       }
     }
     process.stdout.write(canonical(result) + '\n');

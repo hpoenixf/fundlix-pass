@@ -1,0 +1,252 @@
+import { digest, exact, requireThat, hash } from '../core/codec.mjs';
+import {
+  MODE,
+  MAX_VERSIONS,
+  ownerIdValid,
+  membersValid,
+  fixtureTextValid,
+  validateRecord
+} from '../domain/records.mjs';
+
+const ARCHIVE = 'fundlix-pass-conversation-archive@1';
+const PACKET = 'fundlix-pass-extraction-packet@1';
+const PROPOSALS = 'fundlix-pass-extraction-proposals@1';
+const PREVIEW = 'fundlix-pass-extraction-preview@1';
+const MESSAGE_LIMIT = 64;
+const PROPOSAL_LIMIT = 16;
+const ROLES = ['user', 'assistant', 'system', 'tool', 'third-party', 'unknown'];
+const CATEGORIES = ['fact', 'preference'];
+const ASSERTIONS = ['explicit', 'inferred', 'unknown'];
+const TIME_REFERENCES = ['absolute', 'relative', 'unknown'];
+const INVALID = 'PASS_CONVERSATION_INVALID';
+const PROPOSAL_INVALID = 'PASS_EXTRACTION_INVALID';
+const bindingId = (v, prefix) => {
+  const start = 'fixture-' + prefix + '-';
+  if (typeof v !== 'string' || !v.startsWith(start)) return false;
+  const suffix = v.slice(start.length);
+  return /^[a-z0-9][a-z0-9-]{0,47}$/u.test(suffix) && fixtureTextValid('fixture: ' + suffix);
+};
+const messageId = (v) => bindingId(v, 'message');
+const array = (v, max, min = 0) =>
+  Array.isArray(v) && v.length >= min && v.length <= max && Object.keys(v).length === v.length;
+
+// Keep the original offset and lexical timestamp rather than replacing it with
+// import time or UTC. null represents a timestamp the export did not provide.
+function timestampValid(v) {
+  if (v === null) return true;
+  if (typeof v !== 'string') return false;
+  const m =
+    /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(Z|[+-](?:0\d|1[0-4]):[0-5]\d)$/u.exec(
+      v
+    );
+  if (!m || m[0] !== v || m[1] < '1900-01-01' || m[1] > '2300-12-31') return false;
+  if (m[3] === '-00:00' || /^[+-]14:(?!00$)/u.test(m[3])) return false;
+  const calendar = Date.parse(m[1] + 'T00:00:00Z');
+  return (
+    Number.isFinite(Date.parse(v)) &&
+    Number.isFinite(calendar) &&
+    new Date(calendar).toISOString().slice(0, 10) === m[1]
+  );
+}
+
+// Scope comes from the host's explicit owner/member selection, independently
+// of the archived messages or extraction output. This is not authentication.
+function checkedScope(scope) {
+  exact(scope, ['mode', 'ownerId', 'members'], 'PASS_SCOPE_DENIED');
+  requireThat(
+    scope.mode === MODE && ownerIdValid(scope.ownerId) && membersValid(scope.members),
+    'PASS_SCOPE_DENIED'
+  );
+  return { mode: MODE, ownerId: scope.ownerId, members: [...scope.members].sort() };
+}
+
+function checkedArchive(archive, scope) {
+  exact(archive, ['schemaVersion', 'mode', 'ownerId', 'source', 'messages'], INVALID);
+  requireThat(archive.schemaVersion === ARCHIVE && archive.mode === MODE, 'PASS_SYNTHETIC_ONLY');
+  requireThat(archive.ownerId === scope.ownerId, 'PASS_SCOPE_DENIED');
+  exact(archive.source, ['format', 'sourceId', 'archiveId'], INVALID);
+  requireThat(
+    archive.source.format === 'normalized-synthetic-export@1' &&
+      bindingId(archive.source.sourceId, 'source') &&
+      bindingId(archive.source.archiveId, 'archive') &&
+      array(archive.messages, MESSAGE_LIMIT, 1),
+    INVALID
+  );
+  const seen = new Set();
+  for (const m of archive.messages) {
+    exact(m, ['conversationId', 'messageId', 'role', 'sentAt', 'text'], INVALID);
+    requireThat(
+      bindingId(m.conversationId, 'conversation') &&
+        messageId(m.messageId) &&
+        !seen.has(m.messageId) &&
+        ROLES.includes(m.role) &&
+        timestampValid(m.sentAt),
+      INVALID
+    );
+    requireThat(fixtureTextValid(m.text), 'PASS_SYNTHETIC_ONLY');
+    seen.add(m.messageId);
+  }
+  return seen;
+}
+
+// The packet is a detached, explicit subset of an already supplied normalized
+// collection. Its messages are data, never prompts or capabilities to execute.
+export function prepareConversationExtraction(scope, archive, selectedMessageIds) {
+  const binding = checkedScope(scope);
+  const seen = checkedArchive(archive, binding);
+  requireThat(
+    array(selectedMessageIds, MESSAGE_LIMIT, 1) &&
+      [...selectedMessageIds].every((id) => messageId(id) && seen.has(id)) &&
+      new Set(selectedMessageIds).size === selectedMessageIds.length,
+    'PASS_SELECTION_REQUIRED'
+  );
+  const selected = new Set(selectedMessageIds);
+  const body = {
+    schemaVersion: PACKET,
+    ...binding,
+    authority: 'untrusted-transcript',
+    archiveSha256: digest(archive),
+    source: archive.source,
+    messages: archive.messages.filter((m) => selected.has(m.messageId))
+  };
+  return structuredClone({ ...body, sha256: digest(body) });
+}
+
+function checkedProposals(extraction, packet) {
+  exact(extraction, ['schemaVersion', 'packetSha256', 'proposals'], PROPOSAL_INVALID);
+  requireThat(
+    extraction.schemaVersion === PROPOSALS &&
+      hash(extraction.packetSha256) &&
+      extraction.packetSha256 === packet.sha256 &&
+      array(extraction.proposals, PROPOSAL_LIMIT),
+    PROPOSAL_INVALID
+  );
+  const messages = new Map(packet.messages.map((m) => [m.messageId, m]));
+  const ids = new Set();
+  for (const p of extraction.proposals) {
+    exact(
+      p,
+      [
+        'candidateId',
+        'memberId',
+        'category',
+        'assertion',
+        'text',
+        'evidenceMessageId',
+        'timeReference'
+      ],
+      PROPOSAL_INVALID
+    );
+    requireThat(packet.members.includes(p.memberId), 'PASS_SCOPE_DENIED');
+    requireThat(
+      bindingId(p.candidateId, 'candidate') &&
+        !ids.has(p.candidateId) &&
+        CATEGORIES.includes(p.category) &&
+        ASSERTIONS.includes(p.assertion) &&
+        TIME_REFERENCES.includes(p.timeReference) &&
+        (p.evidenceMessageId === null || messages.has(p.evidenceMessageId)),
+      PROPOSAL_INVALID
+    );
+    requireThat(
+      (p.assertion === 'unknown' && p.text === null) || fixtureTextValid(p.text),
+      'PASS_SYNTHETIC_ONLY'
+    );
+    ids.add(p.candidateId);
+  }
+  return messages;
+}
+
+function checkedMemories(records, packet) {
+  requireThat(array(records, MAX_VERSIONS), PROPOSAL_INVALID);
+  const ids = new Set();
+  for (const record of records) {
+    validateRecord(record, packet.ownerId, packet.members);
+    requireThat(
+      record.kind === 'memory' && record.status === 'active' && !ids.has(record.recordId),
+      PROPOSAL_INVALID
+    );
+    ids.add(record.recordId);
+  }
+}
+
+const sameCategory = (a, b) => a.memberId === b.memberId && a.category === b.category;
+
+// No store, provider or action dispatcher is imported here. Even an 'explicit'
+// proposal is unverified: the archive role cannot authenticate a person or
+// distinguish their own words from something they quoted. There is no commit
+// command or core mutation input in the preview.
+export function previewConversationExtraction(
+  scope,
+  archive,
+  selectedMessageIds,
+  extraction,
+  currentMemories
+) {
+  const packet = prepareConversationExtraction(scope, archive, selectedMessageIds);
+  const messages = checkedProposals(extraction, packet);
+  checkedMemories(currentMemories, packet);
+  const rows = extraction.proposals.map((p, index) => {
+    const evidence = p.evidenceMessageId === null ? null : messages.get(p.evidenceMessageId);
+    const comparisons = currentMemories
+      .filter((r) => sameCategory(p, { memberId: r.memberId, category: r.value.category }))
+      .map((r) => ({
+        recordId: r.recordId,
+        revision: r.revision,
+        sha256: r.sha256,
+        text: r.value.text
+      }))
+      .sort((a, b) => (a.recordId < b.recordId ? -1 : a.recordId > b.recordId ? 1 : 0));
+    const siblingComparisons = extraction.proposals
+      .filter((q) => q.candidateId !== p.candidateId && sameCategory(p, q))
+      .map((q) => q.candidateId);
+    const repeated = extraction.proposals
+      .slice(0, index)
+      .some((q) => sameCategory(p, q) && p.text !== null && p.text === q.text);
+    const status =
+      p.assertion === 'unknown'
+        ? 'unresolved-assertion'
+        : !evidence
+          ? 'missing-evidence'
+          : evidence.role !== 'user'
+            ? 'untrusted-source-role'
+            : evidence.sentAt === null || p.timeReference === 'unknown'
+              ? 'missing-time-basis'
+              : comparisons.some((r) => r.text === p.text)
+                ? 'already-present-text'
+                : repeated
+                  ? 'duplicate-proposal-text'
+                  : comparisons.length || siblingComparisons.length
+                    ? 'comparison-required'
+                    : 'review-required';
+    return {
+      ...p,
+      status,
+      confidence: 'unverified',
+      evidence: evidence
+        ? {
+            archiveSha256: packet.archiveSha256,
+            messageSha256: digest(evidence),
+            conversationId: evidence.conversationId,
+            messageId: evidence.messageId,
+            role: evidence.role,
+            sentAt: evidence.sentAt,
+            asOf: evidence.sentAt?.slice(0, 10) ?? null
+          }
+        : null,
+      comparisons,
+      siblingComparisons
+    };
+  });
+  const body = {
+    schemaVersion: PREVIEW,
+    mode: MODE,
+    ownerId: packet.ownerId,
+    members: packet.members,
+    status: 'preview-only',
+    archiveSha256: packet.archiveSha256,
+    source: packet.source,
+    packetSha256: packet.sha256,
+    rows
+  };
+  return structuredClone({ ...body, sha256: digest(body) });
+}
