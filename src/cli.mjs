@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+import { canonical, exact, parseJson, publicCode, requireThat } from './core/codec.mjs';
+import { initPass, openPass } from './service/pass.mjs';
+import { syntheticPassOptions } from './synthetic.mjs';
+import {
+  prepareConversationExtraction,
+  previewConversationExtraction
+} from './import/conversation.mjs';
+
+const MAX_INPUT = 1024 * 1024;
+const HELP = `Fundlix Pass (synthetic candidate only)
+Usage: fundlix-pass --synthetic --vault NEW_OR_EXISTING_DIR --owner fixture-owner-ID COMMAND
+Commands: init create read list update delete export preview-import commit-import receipt verify
+Read-only conversation commands: prepare-extraction preview-extraction
+Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
+Supply a single bounded JSON document on stdin for every command except verify.
+No model, network, account, password manager or real personal-data mode.
+The CLI uses a public demonstration key: never put real records in it.
+`;
+
+async function input() {
+  let bytes = 0;
+  const chunks = [];
+  for await (const chunk of process.stdin) {
+    bytes += chunk.length;
+    requireThat(bytes <= MAX_INPUT, 'PASS_LIMIT');
+    chunks.push(chunk);
+  }
+  return parseJson(Buffer.concat(chunks), MAX_INPUT);
+}
+const commands = new Set([
+  'init',
+  'create',
+  'read',
+  'list',
+  'update',
+  'delete',
+  'export',
+  'preview-import',
+  'commit-import',
+  'receipt',
+  'verify',
+  'prepare-extraction',
+  'preview-extraction'
+]);
+try {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && args[0] === '--help') {
+    process.stdout.write(HELP);
+  } else {
+    requireThat(
+      args.length === 6 &&
+        args[0] === '--synthetic' &&
+        args[1] === '--vault' &&
+        args[3] === '--owner' &&
+        commands.has(args[5]) &&
+        args[2] &&
+        !args[2].startsWith('--'),
+      'PASS_USAGE'
+    );
+    const command = args[5],
+      options = syntheticPassOptions(args[2], args[4]);
+    let result;
+    if (command === 'init') result = initPass(options, await input());
+    else {
+      const pass = openPass(options);
+      if (command === 'verify') result = pass.verify();
+      else {
+        const value = await input();
+        if (command === 'prepare-extraction' || command === 'preview-extraction') {
+          exact(
+            value,
+            [
+              'members',
+              'archive',
+              'selectedMessageIds',
+              ...(command === 'preview-extraction' ? ['extraction'] : [])
+            ],
+            'PASS_EXTRACTION_INVALID'
+          );
+          const scope = { mode: options.mode, ownerId: options.ownerId, members: value.members };
+          // Existing service owns scope and the current-memory read. Preview
+          // never invokes a mutation or stores the archive, packet or proposal.
+          const current = pass.list({
+            members: value.members,
+            kind: 'memory',
+            includeDeleted: false
+          });
+          result =
+            command === 'prepare-extraction'
+              ? prepareConversationExtraction(scope, value.archive, value.selectedMessageIds)
+              : previewConversationExtraction(
+                  scope,
+                  value.archive,
+                  value.selectedMessageIds,
+                  value.extraction,
+                  current
+                );
+        } else {
+          const methods = {
+            create: pass.create,
+            read: pass.read,
+            list: pass.list,
+            update: pass.update,
+            delete: pass.remove,
+            export: pass.exportRecords,
+            'preview-import': pass.previewImport,
+            'commit-import': pass.commitImport,
+            receipt: pass.receipt
+          };
+          result = methods[command](value);
+        }
+      }
+    }
+    process.stdout.write(canonical(result) + '\n');
+  }
+} catch (error) {
+  const code = publicCode(error);
+  process.stderr.write(JSON.stringify({ schemaVersion: 'fundlix-pass-error@1', code }) + '\n');
+  process.exitCode = code === 'PASS_OUTCOME_UNKNOWN' ? 3 : code === 'PASS_USAGE' ? 2 : 1;
+}

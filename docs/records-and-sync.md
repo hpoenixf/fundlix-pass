@@ -1,0 +1,84 @@
+# P0 records and portable synchronization
+
+This is a synthetic-only qualification contract, not a mechanism for migrating existing personal data. All objects have closed field sets. The service does not admit an unknown record kind, silently infer an owner, substitute an unavailable source or reinterpret a record from another member. The local process supplies the synthetic owner scope and selected members; an application login or external grant has not been integrated.
+
+## Layering
+
+- `src/core/codec.mjs`: restricted canonical JSON, SHA-256 and safe error codes.
+- `src/security/sealed.mjs` and `src/storage/generations.mjs`: standard encryption and immutable generation publication. Storage is given the service's state validator; it does not decide financial facts.
+- `src/domain/records.mjs`: ordinary record schemas and original revision chains.
+- `src/service/pass.mjs`: library entry, explicit **synthetic-only** local owner operations with explicit selection/CAS, preview, durable receipts.
+- `src/cli.mjs`: one adapter; it uses the same service without additional write or read paths.
+
+The evaluated Node version is 24.24.0 (Linux local filesystem). No dependency installation or network access is required by the code.
+
+## Record identity
+
+Every version has exactly these fields:
+
+| Field | Meaning |
+|---|---|
+| `schemaVersion` | `fundlix-pass-record@1` |
+| `mode` | `synthetic` only |
+| `ownerId`, `memberId` | explicitly configured fixture owner/member identities |
+| `recordId` | random UUID v4 assigned once, retained during cross-vault import |
+| `revision`, `previousSha256` | positive contiguous integer, prior version SHA-256 (null for revision 1) |
+| `kind` | `memory`, `ledger` or `policy` |
+| `status` | `active` or `deleted` |
+| `provenance` | exactly `source: "synthetic-fixture"`, date `asOf` (YYYY-MM-DD), optional evidence digest represented by `evidenceSha256: null` or 64 lowercase hex |
+| `value` | exact fields for the declared kind; null on tombstone |
+| `sha256` | SHA-256 of the UTF-8 canonical JSON body excluding this field |
+
+The canonical codec sorts object properties, preserves array ordering and accepts well-formed text, safe integers, bool, null, arrays and plain objects only. This is the project's restricted JSON contract, not a claim of interoperability with every canonicalization standard. Versions are sorted by record ID then revision. Member, kind and owner cannot be transferred by editing a record. A tombstone is a new version, not physical erasure; no resurrection or historical writeback. History remains accessible only through an explicitly selected owner/member read or export.
+
+### Typed ordinary payloads
+
+| Kind | Exact value fields |
+|---|---|
+| Memory | `category` (fact/preference), `confidence` (self-reported/unverified/verified-fixture), `text` (bounded synthetic fixture text). Verified-fixture requires an evidence digest; it is not verification of a real-world claim. |
+| Ledger | `entryType` (income/expense/transfer/principal/interest), `currency` (initial CNY/USD/HKD only, all with two minor digits), `amountMinor` (positive canonical decimal integer string, max 15 digits), `period` (YYYY-MM), `occurredOn` (validated date matching period, not later than provenance date). No float conversion, currency mixing or investment calculation. |
+| Policy | `policyType` (medical/critical-illness/accident/life/annuity/other), `currency`, `coverageMinor`, `premiumMinor` (zero allowed for premium), `frequency` (monthly/quarterly/annual/once), `coverageFrom`, `coverageThrough` (nullable), `renewalOn` (nullable), `documentSha256` (nullable digest). The insured/member is the record's member. No insurer credentials or raw document. |
+
+Nullable means explicitly null, not silently omitted. Dates must be real calendar dates between 1900 and 2300. All amounts are strings in minor currency units, e.g. CNY "12345" means 123.45 yuan.
+
+## CLI protocol (one JSON request on stdin)
+
+Basic invocation:
+
+```sh
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo COMMAND < input.json
+```
+
+The vault is initialized with `{"members":["fixture-member-main"]}`. The [example create request](../examples/fixture-memory.json) demonstrates the input shape. The command output is one JSON document; no prompts, network or credentials.
+
+| Command | Request object |
+|---|---|
+| `init` | `{members:[fixture-member...]}` |
+| `create` | `{operationId, expectedGeneration, input:{kind,memberId,provenance,value}}` |
+| `read` | `{recordId, memberId, revision:null}` (or an exact prior revision) |
+| `list` | `{members:[...],kind:null,includeDeleted:false}` (or a selected kind) |
+| `update` | `{operationId,expectedGeneration,recordId,expectedSha256,input}` |
+| `delete` | `{operationId,expectedGeneration,recordId,memberId,expectedSha256}` |
+| `export` | `{members:[...],recordIds:[...]}`, explicit non-empty selected IDs only |
+| `preview-import` | the exported bundle |
+| `commit-import` | `{operationId,expectedGeneration,previewSha256,bundle}` |
+| `receipt` | `{operationId}` |
+| `verify` | no stdin; observed generation, counts and checksum qualification, not content |
+
+A mutation uses the expected store generation and, where editing an existing record, its original version SHA-256. The explicit operation ID identifies the call, not the record. Same operation ID + same canonical request returns its original receipt even after later writes; differing request is a conflict. Successful receipts contain generation, request digest and changed record IDs/revisions/digests/status, never the key or full payload. Initial generation is 0. No operation receipt is adopted until encrypted committed bytes are read back and directory durability is qualified. Errors are safe code-only JSON on stderr: status 2 for CLI usage, 3 for unknown commit/readback outcome, 1 for other refusals. Before considering another operation after an unknown, read the original operation receipt separately. Absence is not proof that another concurrent process stopped.
+
+## Explicit synchronization, no last-writer-wins
+
+The selected export bundle is exactly `{schemaVersion:"fundlix-pass-export@1",mode:"synthetic",ownerId,members,records,sha256}`. It includes selected full original revision chains, not key material, storage paths, receipts, other members or unselected records. Its digest covers the canonical body without its digest. The export is plaintext synthetic data, not a secret archive or cryptographically authenticated claim from an external party.
+
+1. Export selected IDs. Both vaults are explicitly the same synthetic owner namespace, with the required member scope.
+2. On the receiving vault preview the bundle. Validation checks all identities, schema versions, hashes, chain continuity, order, membership and type-specific fields before offering any write.
+3. For each ID: `new`, `advance` (known chain is a prefix), `already-current`, `older` (ignore older prefix), or `conflict` (different revision at a common point). The preview binds the exact bundle digest, generation and plan digest.
+4. Explicitly commit with the returned generation and preview digest, supplying a unique operation ID. Recompute on the original storage scope; a changed generation/preview or any conflicting branch blocks the whole import. There is no silent merge, auto-retry or partial application.
+5. Importing the same revisions with a new operation ID creates only a no-change audit receipt; it does not create another record version. Repeating the exact operation returns the same prior receipt without another generation.
+
+Full copies, text/Markdown context export, multi-device transport, conflict-resolution UI and credential import are future work, not supported by this interface. Do not move any real data into a synthetic vault.
+
+## Minimal library use
+
+The library exposes `initPass(options, {members})` and `openPass(options)` with the same commands as the CLI (`remove`, `exportRecords`, `previewImport`, `commitImport` are the corresponding method names). Provide an explicitly chosen directory, `mode:"synthetic"`, fixture owner ID, fixture key ID and a trusted synchronous provider returning 32 bytes. The test suite uses random in-memory fixture keys and independent cold processes with a public CLI example key. This is not a recommended protocol for transmitting keys or enabling real data. All operations are synchronous for a bounded local fixture; there is no external request or worker.

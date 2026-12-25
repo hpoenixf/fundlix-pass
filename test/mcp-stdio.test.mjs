@@ -1,0 +1,430 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { sha256 } from '../src/core/codec.mjs';
+import { owner, member, other, memory, newRequest, read, workspace } from './fixtures.mjs';
+
+const cliSource = resolve('src/cli.mjs');
+const mcpSource = resolve('src/mcp/stdio.mjs');
+const init = (id = 1, protocolVersion = '2025-11-25') => ({
+  jsonrpc: '2.0',
+  id,
+  method: 'initialize',
+  params: {
+    protocolVersion,
+    capabilities: {},
+    clientInfo: { name: 'fixture-client', version: '1' }
+  }
+});
+const initialized = { jsonrpc: '2.0', method: 'notifications/initialized' };
+const rpc = (id, method, params) => ({
+  jsonrpc: '2.0',
+  id,
+  method,
+  ...(params === undefined ? {} : { params })
+});
+const call = (id, args = {}, name = 'read_context') =>
+  rpc(id, 'tools/call', { name, arguments: args });
+const lines = (...messages) => messages.map((x) => JSON.stringify(x) + '\n').join('');
+const cliArgs = (dir, cmd) => ['--synthetic', '--vault', dir, '--owner', owner, cmd];
+const mcpArgs = (dir, id, subject = owner, selectedMember = member) => [
+  '--synthetic',
+  '--vault',
+  dir,
+  '--owner',
+  subject,
+  '--member',
+  selectedMember,
+  '--record',
+  id
+];
+function command(bin, args, input, cwd) {
+  return spawnSync(process.execPath, [bin, ...args], {
+    input,
+    encoding: 'utf8',
+    timeout: 10000,
+    cwd,
+    maxBuffer: 2 * 1024 * 1024
+  });
+}
+function cli(dir, cmd, data, bin = cliSource) {
+  const r = command(bin, cliArgs(dir, cmd), data === undefined ? undefined : JSON.stringify(data));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stderr, '');
+  return JSON.parse(r.stdout);
+}
+function vault(t, bin = cliSource) {
+  const dir = join(workspace(t), 'vault');
+  cli(dir, 'init', { members: [member, other] }, bin);
+  const a = cli(dir, 'create', newRequest(0, 'first', memory('fixture: prefers dewdrop tea')), bin);
+  const b = cli(
+    dir,
+    'create',
+    newRequest(1, 'second', memory('fixture: prefers river tea', other)),
+    bin
+  );
+  return { dir, id: a.changes[0].recordId, otherId: b.changes[0].recordId };
+}
+function snapshot(dir) {
+  return readdirSync(dir)
+    .sort()
+    .map((name) => [name, sha256(readFileSync(join(dir, name)))]);
+}
+function parsed(r, status = 0) {
+  assert.equal(r.status, status, r.stderr);
+  assert.equal(r.stderr, '');
+  assert.ok(r.stdout.endsWith('\n'));
+  return r.stdout
+    .trimEnd()
+    .split('\n')
+    .map((s) => JSON.parse(s));
+}
+
+test('stdio lifecycle, fixed no-argument tool, errors and unchanged scoped record state', (t) => {
+  const { dir, id, otherId } = vault(t);
+  const before = snapshot(dir);
+  const record = cli(dir, 'read', read(id));
+  const requests = lines(
+    rpc(0, 'tools/list'),
+    init(1, '2024-11-05'),
+    rpc(2, 'tools/call', { name: 'read_context' }),
+    initialized,
+    rpc('fixture-ping', 'ping'),
+    rpc(4, 'tools/list'),
+    call(5),
+    call(6, { ownerId: 'fixture-owner-foreign', memberId: other, recordId: otherId }),
+    call(7, {}, 'delete'),
+    rpc(8, 'resources/list'),
+    call(5),
+    { jsonrpc: '2.0', method: 'notifications/unrecognized' },
+    rpc(9, 'tools/list', { cursor: 'not-a-page' }),
+    rpc(10, 'tools/call', { name: 'read_context', arguments: 'wrong' }),
+    init(11),
+    rpc(12, 'tools/call', { name: 'read_context' })
+  );
+  const messages = parsed(command(mcpSource, mcpArgs(dir, id), requests));
+  assert.deepEqual(
+    messages.map((x) => x.id),
+    [0, 1, 2, 'fixture-ping', 4, 5, 6, 7, 8, 5, 9, 10, 11, 12]
+  );
+  const [
+    early,
+    negotiated,
+    waiting,
+    ping,
+    list,
+    ok,
+    denied,
+    unknownTool,
+    unknownMethod,
+    reused,
+    page,
+    badArgs,
+    reinit,
+    again
+  ] = messages;
+  assert.equal(early.error.code, -32002);
+  assert.equal(waiting.error.code, -32002);
+  assert.deepEqual(negotiated.result, {
+    protocolVersion: '2025-11-25',
+    capabilities: { tools: { listChanged: false } },
+    serverInfo: { name: 'fundlix-pass', version: '0.0.0' }
+  });
+  assert.deepEqual(ping.result, {});
+  assert.equal(list.result.tools.length, 1);
+  assert.equal(list.result.tools[0].name, 'read_context');
+  assert.deepEqual(list.result.tools[0].inputSchema, {
+    type: 'object',
+    additionalProperties: false
+  });
+  assert.equal(list.result.tools[0].annotations.readOnlyHint, true);
+  assert.equal(ok.result.isError, false);
+  assert.deepEqual(ok.result.structuredContent, record);
+  assert.deepEqual(JSON.parse(ok.result.content[0].text), record);
+  assert.equal(denied.result.isError, true);
+  assert.equal(denied.result.content[0].text, 'PASS_SCOPE_DENIED');
+  assert.equal(unknownTool.error.code, -32602);
+  assert.equal(unknownMethod.error.code, -32601);
+  assert.equal(reused.error.code, -32600);
+  assert.equal(page.error.code, -32602);
+  assert.equal(badArgs.error.code, -32602);
+  assert.equal(reinit.error.code, -32600);
+  assert.deepEqual(again.result.structuredContent, record);
+  assert.doesNotMatch(JSON.stringify(messages), /river tea|fixture-member-other/u);
+  assert.deepEqual(snapshot(dir), before);
+});
+
+test('stdio startup refuses foreign owner or member, unknown/deleted record and non-synthetic launch without exposing data', (t) => {
+  const { dir, id, otherId } = vault(t);
+  const requests = lines(init(), initialized, call(2));
+  const missing = join(workspace(t), 'missing');
+  const cases = [
+    [mcpArgs(dir, id, 'fixture-owner-foreign'), 1],
+    [mcpArgs(dir, id, owner, other), 1],
+    [mcpArgs(dir, otherId), 1],
+    [mcpArgs(dir, id, owner, 'fixture-member-absent'), 1],
+    [mcpArgs(dir, '00000000-0000-4000-8000-000000000000'), 1],
+    [mcpArgs(missing, id), 1],
+    [['--real', ...mcpArgs(dir, id).slice(1)], 2]
+  ];
+  const before = snapshot(dir);
+  for (const [args, status] of cases) {
+    const r = command(mcpSource, args, requests);
+    assert.equal(r.status, status, r.stderr);
+    assert.equal(r.stdout, '');
+    const e = JSON.parse(r.stderr);
+    assert.deepEqual(Object.keys(e).sort(), ['code', 'schemaVersion']);
+    assert.match(e.code, /^PASS_[A-Z_]+$/u);
+    assert.doesNotMatch(r.stderr, /fixture-|dewdrop|river|vault/u);
+  }
+  assert.equal(existsSync(missing), false);
+  assert.deepEqual(snapshot(dir), before);
+  const active = cli(dir, 'read', read(id));
+  cli(dir, 'delete', {
+    operationId: 'tombstone',
+    expectedGeneration: 2,
+    recordId: id,
+    memberId: member,
+    expectedSha256: active.sha256
+  });
+  const removed = command(mcpSource, mcpArgs(dir, id), requests);
+  assert.equal(removed.status, 1);
+  assert.equal(removed.stdout, '');
+  assert.equal(JSON.parse(removed.stderr).code, 'PASS_SCOPE_DENIED');
+});
+
+test('invalid UTF-8, malformed and oversized frames, request IDs and connection quotas fail within bounded protocol', (t) => {
+  const { dir, id } = vault(t);
+  const args = mcpArgs(dir, id);
+  const invalid = Buffer.concat([
+    Buffer.from('{not-json\n'),
+    Buffer.from([0xff, 0x0a]),
+    Buffer.from(
+      '[]\n' + lines({ jsonrpc: '2.0', id: null, method: 'ping' }, init(), initialized, call(2))
+    )
+  ]);
+  const response = parsed(command(mcpSource, args, invalid));
+  assert.deepEqual(
+    response.slice(0, 4).map((x) => x.error.code),
+    [-32700, -32700, -32600, -32600]
+  );
+  assert.ok(response.slice(0, 4).every((x) => !Object.hasOwn(x, 'id')));
+  assert.equal(response[4].result.protocolVersion, '2025-11-25');
+  assert.equal(response[5].result.isError, false);
+  const huge = parsed(command(mcpSource, args, 'x'.repeat(16385) + '\n' + lines(init())), 1);
+  assert.deepEqual(huge, [
+    { jsonrpc: '2.0', error: { code: -32700, message: 'Frame limit exceeded' } }
+  ]);
+  const torn = parsed(command(mcpSource, args, JSON.stringify(init())), 1);
+  assert.equal(torn[0].error.code, -32700);
+  const ready = lines(init(), initialized);
+  const reads = Array.from({ length: 33 }, (_, i) => call(i + 2));
+  const capped = parsed(command(mcpSource, args, ready + lines(...reads)));
+  assert.equal(capped.filter((x) => x.result?.isError === false).length, 32);
+  assert.equal(capped.at(-1).result.isError, true);
+  assert.equal(capped.at(-1).result.content[0].text, 'PASS_LIMIT');
+  const frames = parsed(
+    command(mcpSource, args, lines(...Array.from({ length: 129 }, (_, i) => rpc(i, 'ping')))),
+    1
+  );
+  assert.equal(frames.length, 129);
+  assert.equal(frames.at(-1).error.code, -32000);
+});
+
+test(
+  'live local stdio process cold-reads a changed revision then refuses a tombstone, never a cached old answer',
+  { timeout: 10000 },
+  async (t) => {
+    const { dir, id } = vault(t);
+    const child = spawn(process.execPath, [mcpSource, ...mcpArgs(dir, id)], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    const closed = once(child, 'close');
+    t.after(() => {
+      if (child.exitCode === null) child.kill();
+    });
+    let stderr = '';
+    child.stderr.on('data', (b) => (stderr += b));
+    const reader = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    async function receive() {
+      const next = await reader.next();
+      assert.equal(next.done, false);
+      return JSON.parse(next.value);
+    }
+    child.stdin.write(lines(init(), initialized, call(2)));
+    assert.equal((await receive()).result.protocolVersion, '2025-11-25');
+    const first = (await receive()).result.structuredContent;
+    const updated = cli(dir, 'update', {
+      operationId: 'update-synthetic',
+      expectedGeneration: 2,
+      recordId: id,
+      expectedSha256: first.sha256,
+      input: memory('fixture: prefers paper tea')
+    });
+    const afterUpdate = snapshot(dir);
+    child.stdin.write(lines(call(3)));
+    const second = (await receive()).result.structuredContent;
+    assert.equal(second.revision, 2);
+    assert.equal(second.sha256, updated.changes[0].sha256);
+    assert.equal(second.value.text, 'fixture: prefers paper tea');
+    assert.deepEqual(snapshot(dir), afterUpdate);
+    cli(dir, 'delete', {
+      operationId: 'remove-synthetic',
+      expectedGeneration: 3,
+      recordId: id,
+      memberId: member,
+      expectedSha256: second.sha256
+    });
+    const afterDelete = snapshot(dir);
+    child.stdin.write(lines(call(4)));
+    const gone = await receive();
+    assert.equal(gone.result.isError, true);
+    assert.equal(gone.result.content[0].text, 'PASS_SCOPE_DENIED');
+    assert.equal(gone.result.structuredContent, undefined);
+    assert.deepEqual(snapshot(dir), afterDelete);
+    child.stdin.end();
+    const [status] = await closed;
+    assert.equal(status, 0, stderr);
+    assert.equal(stderr, '');
+  }
+);
+
+test(
+  'actual single private npm tarball allowlist, offline cold install and identical SDK, CLI and MCP record',
+  { timeout: 30000 },
+  (t) => {
+    const root = workspace(t),
+      consumer = join(root, 'empty-consumer'),
+      packs = join(root, 'packs'),
+      home = join(root, 'home');
+    for (const d of [consumer, packs, home]) mkdirSync(d);
+    assert.deepEqual(readdirSync(consumer), []);
+    // npm otherwise walks to the nearest ancestor package. Explicit consumer
+    // manifest + --prefix guarantees this is not an install into the source.
+    writeFileSync(join(consumer, 'package.json'), '{"private":true,"type":"module"}\n');
+    const sourceManifest = readFileSync(resolve('package.json'));
+    const userconfig = join(root, 'empty-npmrc'),
+      globalconfig = join(root, 'empty-global-npmrc');
+    writeFileSync(userconfig, '', { mode: 0o600 });
+    writeFileSync(globalconfig, '', { mode: 0o600 });
+    const env = {
+      PATH: process.env.PATH,
+      HOME: home,
+      npm_config_userconfig: userconfig,
+      npm_config_globalconfig: globalconfig,
+      npm_config_cache: join(root, 'cache'),
+      npm_config_offline: 'true'
+    };
+    function npm(args, cwd) {
+      const r = spawnSync(
+        'npm',
+        [...args, '--offline', '--ignore-scripts', '--no-audit', '--no-fund'],
+        { cwd, env, encoding: 'utf8', timeout: 15000, maxBuffer: 2 * 1024 * 1024 }
+      );
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout;
+    }
+    // Deliberately put no private fixtures, credentials or build products in the
+    // package. Assert the exact allowlist both via npm's plan and tar listing.
+    const expected = [
+      'README.md',
+      'LICENSE',
+      'package.json',
+      'docs/records-and-sync.md',
+      'docs/security.md',
+      'docs/conversation-import.md',
+      'docs/mcp-stdio.md',
+      'src/cli.mjs',
+      'src/core/codec.mjs',
+      'src/domain/records.mjs',
+      'src/import/conversation.mjs',
+      'src/mcp/stdio.mjs',
+      'src/security/sealed.mjs',
+      'src/service/pass.mjs',
+      'src/storage/generations.mjs',
+      'src/synthetic.mjs'
+    ].sort();
+    const packArgs = ['pack', '--json', '--pack-destination', packs];
+    const dry = JSON.parse(npm([...packArgs, '--dry-run'], process.cwd()))[0];
+    assert.deepEqual(dry.files.map((x) => x.path).sort(), expected);
+    assert.deepEqual(readdirSync(packs), []);
+    const actual = JSON.parse(npm(packArgs, process.cwd()))[0];
+    assert.deepEqual(actual.files.map((x) => x.path).sort(), expected);
+    assert.equal(actual.filename, 'fundlix-pass-0.0.0.tgz');
+    const tarball = join(packs, actual.filename);
+    const tar = spawnSync('tar', ['-tzf', tarball], { encoding: 'utf8', timeout: 10000 });
+    assert.equal(tar.status, 0, tar.stderr);
+    assert.deepEqual(
+      tar.stdout.trimEnd().split('\n').sort(),
+      expected.map((x) => 'package/' + x).sort()
+    );
+    npm(['--prefix', consumer, 'install', '--package-lock=false', tarball], consumer);
+    assert.deepEqual(readFileSync(resolve('package.json')), sourceManifest);
+    const installed = join(consumer, 'node_modules', '@fundlix', 'pass');
+    const installedPackage = JSON.parse(readFileSync(join(installed, 'package.json')));
+    assert.equal(installedPackage.private, true);
+    assert.equal(installedPackage.license, 'MIT');
+    assert.deepEqual(readFileSync(join(installed, 'LICENSE')), readFileSync(resolve('LICENSE')));
+    assert.equal(installedPackage.version, '0.0.0');
+    assert.equal(installedPackage.dependencies, undefined);
+    assert.equal(installedPackage.optionalDependencies, undefined);
+    assert.deepEqual(Object.keys(installedPackage.bin).sort(), [
+      'fundlix-pass',
+      'fundlix-pass-mcp'
+    ]);
+    const cliBin = join(consumer, 'node_modules', '.bin', 'fundlix-pass');
+    const mcpBin = join(consumer, 'node_modules', '.bin', 'fundlix-pass-mcp');
+    const { dir, id } = vault(t, cliBin);
+    const before = snapshot(dir);
+    const viaCli = cli(dir, 'read', read(id), cliBin);
+    const sdkScript = `
+    import { openPass } from '@fundlix/pass';
+    import { syntheticPassOptions } from '@fundlix/pass/synthetic';
+    import { prepareConversationExtraction } from '@fundlix/pass/conversation-import';
+    if(typeof prepareConversationExtraction !== 'function') throw new Error('missing public export');
+    const [directory,ownerId,memberId,recordId] = process.argv.slice(1);
+    const value = openPass(syntheticPassOptions(directory,ownerId)).read({memberId,recordId,revision:null});
+    process.stdout.write(JSON.stringify(value));
+  `;
+    const sdk = spawnSync(
+      process.execPath,
+      ['--input-type=module', '-e', sdkScript, dir, owner, member, id],
+      { cwd: consumer, encoding: 'utf8', timeout: 10000 }
+    );
+    assert.equal(sdk.status, 0, sdk.stderr);
+    assert.deepEqual(JSON.parse(sdk.stdout), viaCli);
+    // Execute the actual installed bin, not the uninstalled source entry.
+    const mcp = spawnSync(mcpBin, mcpArgs(dir, id), {
+      cwd: consumer,
+      input: lines(init(), initialized, call(2)),
+      encoding: 'utf8',
+      timeout: 10000
+    });
+    const [, tool] = parsed(mcp);
+    assert.deepEqual(tool.result.structuredContent, viaCli);
+    assert.deepEqual(JSON.parse(tool.result.content[0].text), viaCli);
+    assert.deepEqual(snapshot(dir), before);
+    const deny = spawnSync(mcpBin, mcpArgs(dir, id, owner, other), {
+      cwd: consumer,
+      input: lines(init(), initialized, call(2)),
+      encoding: 'utf8',
+      timeout: 10000
+    });
+    assert.equal(deny.status, 1);
+    assert.equal(deny.stdout, '');
+    assert.match(JSON.parse(deny.stderr).code, /^PASS_[A-Z_]+$/u);
+    const actualCli = spawnSync(cliBin, cliArgs(dir, 'read'), {
+      input: JSON.stringify(read(id)),
+      cwd: consumer,
+      encoding: 'utf8',
+      timeout: 10000
+    });
+    assert.equal(actualCli.status, 0, actualCli.stderr);
+    assert.deepEqual(JSON.parse(actualCli.stdout), viaCli);
+    assert.deepEqual(snapshot(dir), before);
+  }
+);

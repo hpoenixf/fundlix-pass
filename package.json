@@ -1,0 +1,38 @@
+{
+  "name": "@fundlix/pass",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24.24.0 <25"
+  },
+  "exports": {
+    ".": "./src/service/pass.mjs",
+    "./conversation-import": "./src/import/conversation.mjs",
+    "./synthetic": "./src/synthetic.mjs"
+  },
+  "bin": {
+    "fundlix-pass": "./src/cli.mjs",
+    "fundlix-pass-mcp": "./src/mcp/stdio.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "pass": "node src/cli.mjs"
+  },
+  "files": [
+    "src/cli.mjs",
+    "src/core/codec.mjs",
+    "src/domain/records.mjs",
+    "src/import/conversation.mjs",
+    "src/mcp/stdio.mjs",
+    "src/security/sealed.mjs",
+    "src/service/pass.mjs",
+    "src/storage/generations.mjs",
+    "src/synthetic.mjs",
+    "docs/records-and-sync.md",
+    "docs/security.md",
+    "docs/conversation-import.md",
+    "docs/mcp-stdio.md"
+  ]
+}

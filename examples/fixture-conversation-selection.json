@@ -1,0 +1,37 @@
+{
+  "members": ["fixture-member-main"],
+  "archive": {
+    "schemaVersion": "fundlix-pass-conversation-archive@1",
+    "mode": "synthetic",
+    "ownerId": "fixture-owner-demo",
+    "source": {
+      "format": "normalized-synthetic-export@1",
+      "sourceId": "fixture-source-lantern",
+      "archiveId": "fixture-archive-winter"
+    },
+    "messages": [
+      {
+        "conversationId": "fixture-conversation-tea",
+        "messageId": "fixture-message-first",
+        "role": "user",
+        "sentAt": "2026-01-31T00:15:00+08:00",
+        "text": "fixture: Yesterday I switched from cloud tea to dewdrop tea."
+      },
+      {
+        "conversationId": "fixture-conversation-tea",
+        "messageId": "fixture-message-reply",
+        "role": "assistant",
+        "sentAt": "2026-01-30T16:16:00Z",
+        "text": "fixture: You said you now prefer dewdrop tea."
+      },
+      {
+        "conversationId": "fixture-conversation-games",
+        "messageId": "fixture-message-unselected",
+        "role": "user",
+        "sentAt": null,
+        "text": "fixture: An unrelated imaginary board game."
+      }
+    ]
+  },
+  "selectedMessageIds": ["fixture-message-reply", "fixture-message-first"]
+}
