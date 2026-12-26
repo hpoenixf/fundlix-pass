@@ -10,6 +10,7 @@
   "exports": {
     ".": "./src/service/pass.mjs",
     "./conversation-import": "./src/import/conversation.mjs",
+    "./financial-document": "./src/import/financial-document.mjs",
     "./synthetic": "./src/synthetic.mjs"
   },
   "bin": {
@@ -25,6 +26,7 @@
     "src/core/codec.mjs",
     "src/domain/records.mjs",
     "src/import/conversation.mjs",
+    "src/import/financial-document.mjs",
     "src/mcp/stdio.mjs",
     "src/security/sealed.mjs",
     "src/service/pass.mjs",
@@ -33,6 +35,7 @@
     "docs/records-and-sync.md",
     "docs/security.md",
     "docs/conversation-import.md",
+    "docs/financial-document.md",
     "docs/mcp-stdio.md"
   ]
 }
