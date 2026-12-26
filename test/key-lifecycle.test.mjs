@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Decipheriv, randomBytes } from 'node:crypto';
-import { cpSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { canonical, digest, sha256 } from '../src/core/codec.mjs';
 import { seal, unseal } from '../src/security/sealed.mjs';
@@ -118,8 +118,14 @@ test('external fixture key lock denies an already-open vault and archive; author
   assert.deepEqual(readArchivedFinancialFixture(archive,selection),original);
 
   const restoredDir=join(root,'restored-vault'), restoredArchiveDir=join(root,'restored-archive');
-  cpSync(directory,restoredDir,{recursive:true,preserveTimestamps:true});
-  cpSync(archiveDir,restoredArchiveDir,{recursive:true,preserveTimestamps:true});
+  // Restore into explicitly private destinations instead of relying on
+  // cpSync's destination-directory mode or the process umask.
+  for (const [source,destination] of [[directory,restoredDir],[archiveDir,restoredArchiveDir]]) {
+    mkdirSync(destination,{mode:0o700});
+    cpSync(source,destination,{recursive:true,preserveTimestamps:true});
+    assert.equal(statSync(destination).mode&0o777,0o700);
+    for(const file of readdirSync(destination)) assert.equal(statSync(join(destination,file)).mode&0o777,0o600);
+  }
   const restoredProvider=()=>Buffer.from(originalKey);
   const restored={...opts,directory:restoredDir,keyProvider:restoredProvider};
   unlocked=false;
