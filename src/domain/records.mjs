@@ -4,7 +4,7 @@ export const RECORD_SCHEMA = 'fundlix-pass-record@1';
 export const MODE = 'synthetic';
 export const MAX_VERSIONS = 256;
 export const MAX_MEMBERS = 16;
-export const kinds = Object.freeze(['memory', 'ledger', 'policy']);
+export const kinds = Object.freeze(['memory', 'ledger', 'policy', 'reference']);
 export const ownerIdValid = (v) =>
   typeof v === 'string' && /^fixture-owner-[a-z0-9][a-z0-9-]{0,39}$/u.test(v);
 export const memberIdValid = (v) =>
@@ -64,6 +64,20 @@ export function fixtureTextValid(v) {
     )
   );
 }
+// Only reserved, canonical fixture links are admitted: no userinfo, query,
+// fragment, private host or percent-encoded path. This is not a DLP classifier.
+// Broader real URLs require independent real-data qualification.
+function referenceUrlValid(v) {
+  if (typeof v !== 'string') return false;
+  const m = /^https?:\/\/(?:example\.com|example\.net|example\.org)\/fixture-([a-z0-9][a-z0-9-]{0,39})$/u.exec(v);
+  return m !== null && m[0] === v && fixtureTextValid('fixture: ' + m[1]);
+}
+export function referenceTagValid(v) {
+  if (typeof v !== 'string') return false;
+  const m = /^fixture-tag-([a-z0-9][a-z0-9-]{0,23})$/u.exec(v);
+  return m !== null && m[0] === v && fixtureTextValid('fixture: ' + m[1]);
+}
+
 function validateValue(kind, v, provenance) {
   if (kind === 'memory') {
     exact(v, ['category', 'confidence', 'text']);
@@ -115,6 +129,19 @@ function validateValue(kind, v, provenance) {
           (date(v.coverageThrough) && v.coverageThrough >= v.coverageFrom)) &&
         (v.renewalOn === null || (date(v.renewalOn) && v.renewalOn >= v.coverageFrom)) &&
         (v.documentSha256 === null || hash(v.documentSha256))
+    );
+  } else if (kind === 'reference') {
+    exact(v, ['title', 'url', 'note', 'tags']);
+    requireThat(
+      fixtureTextValid(v.title) &&
+        referenceUrlValid(v.url) &&
+        (v.note === null || fixtureTextValid(v.note)) &&
+        Array.isArray(v.tags) &&
+        v.tags.length <= 8 &&
+        Object.keys(v.tags).length === v.tags.length &&
+        [...v.tags].every(referenceTagValid) &&
+        new Set(v.tags).size === v.tags.length,
+      'PASS_SYNTHETIC_ONLY'
     );
   } else requireThat(false, 'PASS_UNSUPPORTED_RECORD_KIND');
 }

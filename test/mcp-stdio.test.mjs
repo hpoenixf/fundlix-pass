@@ -342,6 +342,7 @@ test(
       'src/cli.mjs',
       'src/core/codec.mjs',
       'src/domain/records.mjs',
+      'src/domain/references.mjs',
       'src/import/conversation.mjs',
       'src/import/financial-document.mjs',
       'src/mcp/stdio.mjs',
@@ -389,6 +390,7 @@ test(
     import { prepareConversationExtraction } from '@fundlix/pass/conversation-import';
     if(typeof prepareConversationExtraction !== 'function') throw new Error('missing public export');
     import { readFinancialDocumentState, previewFinancialDocument, prepareFinancialDocumentCreate } from '@fundlix/pass/financial-document';
+    import { previewReference, searchReferences } from '@fundlix/pass/references';
     import { createHash } from 'node:crypto';
     const [directory,ownerId,memberId,recordId] = process.argv.slice(1);
     const pass = openPass(syntheticPassOptions(directory,ownerId));
@@ -407,6 +409,11 @@ test(
     const prepared = prepareFinancialDocumentCreate(scope,document,extraction,current,{candidateId,previewSha256:preview.sha256});
     if (preview.rows[0].status !== 'review-required' || prepared.input.value.entryType !== 'principal')
       throw new Error('incorrect installed financial preview');
+    const link = {kind:'reference',memberId,provenance:{source:'synthetic-fixture',asOf:'2026-01-31',evidenceSha256:null},
+      value:{title:'fixture: sample article',url:'https://example.com/fixture-article',note:null,tags:['fixture-tag-agent']}};
+    if (previewReference(pass,link).status !== 'new' ||
+        searchReferences(pass,{members:[memberId],titleContains:null,tag:'fixture-tag-agent'}).length !== 0)
+      throw new Error('incorrect installed reference preview');
     const value = pass.read({memberId,recordId,revision:null});
     process.stdout.write(JSON.stringify(value));
   `;
