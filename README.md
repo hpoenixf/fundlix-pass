@@ -47,7 +47,7 @@ Keep the project independently usable without Fundlix Agent, OpenBao, a model AP
 ## Roadmap / 当前范围与后续
 
 - [#1 P0](https://github.com/hpoenixf/fundlix-pass/issues/1): ordinary locally stored records, explicit export/import and receipt foundations (this candidate is synthetic-only).
-- [#2](https://github.com/hpoenixf/fundlix-pass/issues/2): memory/conversation import; normalized archive and candidate preview are independently reviewable, durable confirmation and Agent recall are not implemented.
+- [#2](https://github.com/hpoenixf/fundlix-pass/issues/2): memory/conversation import; normalized archive and read-only preview plus an [explicit synthetic selected-memory commit](docs/conversation-import.md#confirm-a-selected-subset-through-the-existing-record-service) using the original atomic receipt. Raw archive storage, rollback, semantic conflict resolution and Agent recall remain unimplemented.
 - [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect; one-record local read-only stdio MCP, offline package qualification and a [manual synthetic startup briefing](docs/records-and-sync.md#manual-cross-agent-startup-briefing); no vendor integration or automatic sync.
 - [#4](https://github.com/hpoenixf/fundlix-pass/issues/4): owner-reviewed document/OCR extraction.
 - [#5](https://github.com/hpoenixf/fundlix-pass/issues/5): lightweight knowledge collection.

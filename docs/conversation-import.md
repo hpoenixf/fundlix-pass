@@ -1,6 +1,6 @@
-# Conversation archives and proposed memories (synthetic preview only)
+# Conversation archives and selected memory confirmation (synthetic only)
 
-This slice of [#2](https://github.com/hpoenixf/fundlix-pass/issues/2) makes the **original conversation collection** and the **derived memory proposal** separate, versioned local contracts. It does not import into the vault, run a model or fetch any conversation. The existing record service remains the only durable writer. There is no new datastore or second memory schema accepted by that service.
+This slice of [#2](https://github.com/hpoenixf/fundlix-pass/issues/2) makes the **original conversation collection** and the **derived memory proposal** separate, versioned local contracts. Preview is read-only and does not run a model or fetch any conversation. A separate explicit selection commit can persist narrowly eligible synthetic ordinary memories through the existing record service, still without storing the original archive. That service remains the only durable writer; there is no new datastore or second memory schema.
 
 ## Try the actual offline CLI
 
@@ -70,8 +70,34 @@ Preview rebuilds the selected packet locally, checks the exact response digest b
 | comparison-required     | Other existing same-member/category memories or sibling proposals are shown for review; semantic equivalence/contradiction is not known |
 | review-required         | No exact text match or comparison was found, but still unverified                                                                       |
 
-These statuses are **not** acceptance or write eligibility. The module never grants authority based on role or classification and does not mark a semantic conflict as resolved. Existing comparisons use verified record IDs, revisions, digests and text only within the selected scope. This conservative comparator cannot infer that differently worded assertions concern the same fact; do not equate an empty comparison list with a true/new memory. A preview checksum is an integrity marker, not a signature, grant or permission to commit.
+These statuses alone are **not** acceptance, truth, or authorization to write. The explicit service operation below applies an additional narrow eligibility policy. The module never grants authority based on role or classification and does not mark a semantic conflict as resolved. Existing comparisons use verified record IDs, revisions, digests and text only within the selected scope. This conservative comparator cannot infer that differently worded assertions concern the same fact; do not equate an empty comparison list with a true/new memory. A preview checksum is an integrity marker, not a signature, grant or permission to commit.
+
+## Confirm a selected subset through the existing record service
+
+此处只支持合成数据。先预览、由本地操作者明确选定候选，再对原子提交的回执进行独立回读。选择并不等于事实已经核验，更不是对真实身份或权限的证明。
+
+Use a fresh synthetic vault and the existing `preview-extraction` command. Review the actual preview rows and chosen candidate IDs. Run `verify` separately to obtain the current generation. Create a JSON request for `commit-extraction` by taking the original preview input (`members`, `archive`, `selectedMessageIds`, `extraction`) and adding exactly four fields:
+
+- `selectedCandidateIds`: non-empty distinct candidate IDs selected by the local operator (1–16).
+- `previewSha256`: the exact digest in the displayed preview, not a new digest supplied by the extraction adapter.
+- `expectedGeneration`: the observed generation from `verify` (0 only in a new empty fixture vault).
+- `operationId`: a unique local operation identity. Retain the original request for receipt lookup or an exact replay after an unknown result.
+
+```sh
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo commit-extraction < confirmed-selection.json
+```
+
+The SDK method is `pass.commitExtraction(request)`. The original request and selected archive remain with the caller. The host must establish the explicit synthetic local owner/member binding; a transcript role or checksum is never authentication or permission. The service validates the supplied selection, recomputes the existing pure preview against the current scoped active memories inside the original generation mutation, and compares the displayed preview digest and generation. An invalid generation, changed preview, missing selection, or any ineligible selected candidate refuses the entire operation, without partial records or a successful receipt.
+
+The initial conservative policy is intentional:
+
+- Only `explicit` proposals with selected exported-user evidence, known original time basis and `review-required` status are eligible to create a new ordinary memory. They are persisted with `confidence: "unverified"`, the original offset-local evidence date as `asOf`, and `evidenceSha256 = digest(row.evidence)` using the existing canonical digest. Relative expressions are not semantically converted. A human's selection is not permission to promote an adapter's conclusion to fact.
+- Exact `already-present-text` under the same explicit evidence conditions creates no record, never overwrites the old one; a fresh preview with a new operation ID produces a no-change receipt. `comparison-required`, duplicate proposals, inferred/unknown assertions, missing or untrusted evidence and time basis are refused. Other existing same-category text can be a possible conflict; this implementation does not claim semantic disambiguation. Evidence or text already present in a matching historical memory prevents silent re-creation after deletion.
+- The operation creates all eligible selected memories together through the existing atomic append/readback, not by looping over CLI writes. It records only ordinary records and the existing receipt with request digest, generation and changed record IDs, revisions and hashes. No selected or unselected raw messages, archive, extraction reply, tool instruction, extra authority or security material is saved. Retain the original request and preview locally to recompute the evidence digest and associate selected candidates with their record content.
+- `receipt` readback by the original `operationId`, and cold `read` of the changed IDs, are the independent durable result. An exact repeat of the original successful request returns that original receipt without another generation. If a readback is unknown, query the original receipt rather than replaying with a new ID. A new operation using stale preview or generation fails; preview again instead of overwriting.
+
+Imported unverified memory is intentionally ineligible for the separate [selected startup briefing](records-and-sync.md#manual-cross-agent-startup-briefing). Any later correction or confidence review belongs to the ordinary explicit record update path; it must not be an implicit part of conversation extraction.
 
 ## Deferred acceptance
 
-Explicit user selection of candidate rows, semantic review, correction, durable archive storage and retention, actual atomic persistence through the original record service, duplicate reconciliation, rollback, bounded Markdown/JSON exports, authorized model or platform adapters, and independent Fundlix Agent recall are deliberately separate. No commit or rollback command is added in this slice. Until real-data security and authorization are independently qualified, only synthetic tests are supported.
+Semantic reconciliation, correction as part of candidate review, durable raw archive storage and retention, **rollback of a selected import**, authorized model or platform adapters, real-data security/authorization and independent Fundlix Agent recall remain separate unfinished work. No automatic import or rollback command, model call or vendor-history access is added. Until those gates are independently qualified, only synthetic fixtures are supported.
