@@ -4,6 +4,7 @@ import { initPass, openPass } from './service/pass.mjs';
 import { syntheticPassOptions } from './synthetic.mjs';
 import {
   normalizeTaggedConversation,
+  normalizeChatGPTConversation,
   prepareConversationExtraction,
   previewConversationExtraction
 } from './import/conversation.mjs';
@@ -82,14 +83,18 @@ try {
       else {
         const value = await input();
         if (command === 'normalize-conversation') {
-          exact(value, ['members', 'sourceId', 'archiveId', 'transcript'], 'PASS_CONVERSATION_INVALID');
-          const { members, ...tagged } = value;
+          const fromChatGPT = value !== null && typeof value === 'object' &&
+            Object.hasOwn(value, 'chatgptConversation');
+          exact(value, ['members', 'sourceId', 'archiveId',
+            fromChatGPT ? 'chatgptConversation' : 'transcript'], 'PASS_CONVERSATION_INVALID');
+          const { members, ...source } = value;
           // Validate the explicit owner-bound member selection using the
           // existing read method; do not store any part of the transcript.
           pass.list({ members, kind: 'memory', includeDeleted: false });
-          result = normalizeTaggedConversation(
-            { mode: options.mode, ownerId: options.ownerId, members }, tagged
-          );
+          const scope = { mode: options.mode, ownerId: options.ownerId, members };
+          result = fromChatGPT
+            ? normalizeChatGPTConversation(scope, source)
+            : normalizeTaggedConversation(scope, source);
         } else if (command === 'prepare-extraction' || command === 'preview-extraction') {
           exact(
             value,
