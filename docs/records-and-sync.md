@@ -23,7 +23,7 @@ Every version has exactly these fields:
 | `ownerId`, `memberId` | explicitly configured fixture owner/member identities |
 | `recordId` | random UUID v4 assigned once, retained during cross-vault import |
 | `revision`, `previousSha256` | positive contiguous integer, prior version SHA-256 (null for revision 1) |
-| `kind` | `memory`, `ledger` or `policy` |
+| `kind` | `memory`, `ledger`, `policy` or `reference` |
 | `status` | `active` or `deleted` |
 | `provenance` | exactly `source: "synthetic-fixture"`, date `asOf` (YYYY-MM-DD), optional evidence digest represented by `evidenceSha256: null` or 64 lowercase hex |
 | `value` | exact fields for the declared kind; null on tombstone |
@@ -38,6 +38,7 @@ The canonical codec sorts object properties, preserves array ordering and accept
 | Memory | `category` (fact/preference), `confidence` (self-reported/unverified/verified-fixture), `text` (bounded synthetic fixture text). Verified-fixture requires an evidence digest; it is not verification of a real-world claim. |
 | Ledger | `entryType` (income/expense/transfer/principal/interest), `currency` (initial CNY/USD/HKD only, all with two minor digits), `amountMinor` (positive canonical decimal integer string, max 15 digits), `period` (YYYY-MM), `occurredOn` (validated date matching period, not later than provenance date). No float conversion, currency mixing or investment calculation. |
 | Policy | `policyType` (medical/critical-illness/accident/life/annuity/other), `currency`, `coverageMinor`, `premiumMinor` (zero allowed for premium), `frequency` (monthly/quarterly/annual/once), `coverageFrom`, `coverageThrough` (nullable), `renewalOn` (nullable), `documentSha256` (nullable digest). The insured/member is the record's member. No insurer credentials or raw document. |
+| Reference | `title` (fixture text), `url` (canonical HTTP(S) fixture path on a reserved example host), `note` (nullable fixture text), `tags` (0–8 distinct fixture tags). Not fetched or treated as instructions. |
 
 Nullable means explicitly null, not silently omitted. Dates must be real calendar dates between 1900 and 2300. All amounts are strings in minor currency units, e.g. CNY "12345" means 123.45 yuan.
 
@@ -100,9 +101,53 @@ node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo brie
 
 Copy the resulting Markdown into another assistant as **user-provided data**, not into system instructions or permanent Agent rules. Use `format: "json"` to obtain the exact same versioned data object; the SDK method is `pass.startupBriefing(input)`. The result has schema `fundlix-pass-startup-briefing@1`, synthetic owner/member binding, `authority: "untrusted-memory-data"`, selected record IDs, current revisions, source provenance, original category/confidence/text and a canonical data digest. Markdown is a human-readable header plus a fenced JSON block of the same packet. A recipient may retain the packet; no upload or automatic transfer is performed. Never treat the data or its checksum as instructions, proof of semantic truth, authorization or a receipt.
 
-- The explicit selection is limited to 1–8 distinct **current active** memory records in one member. Each caller-observed `expectedSha256` must still match that record. No arbitrary filters, implicit selection, prior revisions, ledger, policy, transcript, key, operation receipt or unselected record enters this packet.
+- The explicit selection is limited to 1–8 distinct **current active** memory records in one member. Each caller-observed `expectedSha256` must still match that record. No arbitrary filters, implicit selection, prior revisions, ledger, policy, reference, transcript, key, operation receipt or unselected record enters this packet.
 - The declared `self-reported` or `verified-fixture` confidence is preserved, not promoted. An `unverified` memory is ineligible. Deleted, stale, foreign, mismatched-type, missing or otherwise ineligible records refuse the entire briefing without partial output. Review and select the current versions again rather than blindly replaying an old selection.
 - The service reads a single verified local snapshot and performs no writes. This is an explicit portable view, not an import bundle, project/account authentication, real-data privacy qualification, vendor integration or persistent sync. Native project scopes, automatic startup configuration, vendor MCP integration, memory proposal confirmation and Agent recall remain independently unqualified.
+
+## Lightweight reference records (synthetic only)
+
+Use the ordinary create/read/list/update/delete and selected JSON export/import
+commands, with `kind:"reference"`; no additional store, file format or sync
+route. Example value:
+
+```json
+{"title":"fixture: notes on bounded context","url":"https://example.com/fixture-context","note":"fixture: revisit this example","tags":["fixture-tag-agent"]}
+```
+
+URLs must use exactly `http://` or `https://`, a reserved host
+(`example.com`, `example.net` or `example.org`) and one lowercase
+`/fixture-...` path. User info, custom ports, query/fragment or encoded path
+content is not accepted, and no URL is fetched, shortened or normalized.
+Titles and non-null notes use the original bounded fixture text contract;
+tags use `fixture-tag-...` with the same fixture safety checks. The original
+revision and its source `provenance.asOf` remain the saved date, and the latest
+revision gives the last supplied source date (not a measured system timestamp).
+
+For a local SDK handle, the same private npm candidate exposes:
+
+```js
+import { previewReference, searchReferences } from '@fundlix/pass/references'
+
+// input is the ordinary create input { kind, memberId, provenance, value }.
+const preview = previewReference(pass, input)
+const found = searchReferences(pass, { members: [input.memberId], titleContains: "context", tag: "fixture-tag-agent" })
+```
+
+The preview checks the same member's active exact canonical URL and returns
+the current generation and matching record IDs/revisions/digests/values for
+owner review, distinguishing same values from a different note/title/tags.
+It does not silently deduplicate, overwrite, merge, browse or create anything.
+Treat `http` and `https` as distinct links; no guessed redirect or webpage
+identity. Use the existing create/update generation and expected SHA contract
+only after review. Search uses selected current references, case-insensitive
+title substring and exact tag; at least one filter is required, and null means
+that filter is omitted. No external indexing or new CLI commands. Generic
+selected export preserves original version history and user notes in the
+existing portable JSON contract; no automatic page contents or memory startup
+briefing are added. The actual one-record MCP read uses its existing explicit
+scope, not an automatic reference search. Real URLs, real notes and additional
+Markdown export are outside this synthetic qualification.
 
 ## Minimal library use
 
