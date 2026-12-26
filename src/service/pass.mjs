@@ -424,6 +424,35 @@ export function openPass(options) {
         return [makeVersion({ ownerId, input: spec, recordId: request.recordId, prior })];
       });
     },
+    reviewMemory(input) {
+      validateMutation(input, ['recordId', 'memberId', 'expectedSha256', 'confirmation']);
+      requireThat(
+        recordIdValid(input.recordId) &&
+          memberIdValid(input.memberId) &&
+          hash(input.expectedSha256) &&
+          input.confirmation === 'self-reported',
+        'PASS_INVALID_OPERATION'
+      );
+      return mutate('review-memory', clone(input), (state, request) => {
+        const prior = headFor(state, request.recordId, request.memberId);
+        requireThat(prior.sha256 === request.expectedSha256, 'PASS_RECORD_CONFLICT');
+        requireThat(
+          prior.kind === 'memory' && prior.status === 'active' &&
+            prior.value.confidence === 'unverified',
+          'PASS_MEMORY_REVIEW_INELIGIBLE'
+        );
+        // The host obtains an explicit local confirmation of this exact
+        // text. Retain the source, its original date and evidence digest.
+        // This is an ordinary self-report, not proof or a disclosure grant.
+        const spec = validateInput({
+          kind: prior.kind,
+          memberId: prior.memberId,
+          provenance: prior.provenance,
+          value: { ...prior.value, confidence: 'self-reported' }
+        }, state.members);
+        return [makeVersion({ ownerId, input: spec, recordId: prior.recordId, prior })];
+      });
+    },
     remove(input) {
       validateMutation(input, ['recordId', 'memberId', 'expectedSha256']);
       requireThat(
