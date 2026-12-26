@@ -244,6 +244,24 @@ function checkedBundle(bundle, state) {
   return bundle;
 }
 
+function validateExtractionRequest(input) {
+  validateMutation(input, [
+    'members', 'archive', 'selectedMessageIds', 'extraction', 'previewSha256', 'selectedCandidateIds'
+  ]);
+  requireThat(hash(input.previewSha256), 'PASS_EXTRACTION_INVALID');
+  const ids = input.selectedCandidateIds;
+  requireThat(
+    Array.isArray(ids) &&
+      ids.length >= 1 &&
+      ids.length <= MAX_SELECTED_PROPOSALS &&
+      Object.keys(ids).length === ids.length &&
+      [...ids].every((id) => typeof id === 'string' && id.length <= 66) &&
+      new Set(ids).size === ids.length,
+    'PASS_SELECTION_REQUIRED'
+  );
+  return ids;
+}
+
 function extractionPreview(state, request) {
   const members = selection(request.members, state.members);
   const current = [...byId(state.records).values()]
@@ -550,21 +568,7 @@ export function openPass(options) {
       return clone(planImport(clone(bundle), readState()).preview);
     },
     commitExtraction(input) {
-      validateMutation(input, [
-        'members', 'archive', 'selectedMessageIds', 'extraction', 'previewSha256',
-        'selectedCandidateIds'
-      ]);
-      requireThat(hash(input.previewSha256), 'PASS_EXTRACTION_INVALID');
-      const ids = input.selectedCandidateIds;
-      requireThat(
-        Array.isArray(ids) &&
-          ids.length >= 1 &&
-          ids.length <= MAX_SELECTED_PROPOSALS &&
-          Object.keys(ids).length === ids.length &&
-          [...ids].every((id) => typeof id === 'string' && id.length <= 66) &&
-          new Set(ids).size === ids.length,
-        'PASS_SELECTION_REQUIRED'
-      );
+      const ids = validateExtractionRequest(input);
       // Bound and validate supplied archive/proposal data before hashing the
       // original request. Do not validate eligibility here: exact operation
       // replay must return its original receipt even after later changes.
@@ -610,6 +614,51 @@ export function openPass(options) {
         // Only the existing mutate/append/readback owns durable writes and
         // receipts. No archive, proposal payload, action or extra store is saved.
         return additions;
+      });
+    },
+    rollbackExtraction(input) {
+      validateMutation(input, ['originalRequest', 'recordIds']);
+      const ids = uniqueIds(input.recordIds);
+      requireThat(ids.length <= MAX_SELECTED_PROPOSALS, 'PASS_SELECTION_REQUIRED');
+      const original = input.originalRequest;
+      // The original receipt stores an action-specific request digest, not raw
+      // extraction input. Bound and verify this caller-retained request rather
+      // than accepting a caller-supplied receipt, arbitrary ID, or action label.
+      const selectedIds = validateExtractionRequest(original);
+      selectedExtractionRows(extractionPreview(readState(), original), selectedIds);
+      return mutate('rollback-extraction', clone(input), (state, request) => {
+        const originalRequest = request.originalRequest;
+        const originalReceipt = verifiedReceipt(
+          state,
+          originalRequest.operationId,
+          digest(['commit-extraction', originalRequest])
+        );
+        requireThat(originalReceipt, 'PASS_ROLLBACK_ORIGINAL_UNKNOWN');
+        requireThat(
+          originalReceipt.result === 'committed' &&
+            originalReceipt.generation === originalRequest.expectedGeneration + 1 &&
+            originalReceipt.changes.length > 0 &&
+            originalReceipt.changes.every((change) =>
+              change.kind === 'memory' && change.status === 'active' && change.revision === 1 &&
+              originalRequest.members.includes(change.memberId)
+            ),
+          'PASS_ROLLBACK_INELIGIBLE'
+        );
+        const created = new Map(originalReceipt.changes.map((change) => [change.recordId, change]));
+        const wanted = uniqueIds(request.recordIds);
+        requireThat(wanted.every((id) => created.has(id)), 'PASS_SCOPE_DENIED');
+        return wanted.map((id) => {
+          const change = created.get(id);
+          const prior = headFor(state, id, change.memberId);
+          requireThat(
+            prior.kind === 'memory' && prior.status === 'active' &&
+              prior.revision === change.revision && prior.sha256 === change.sha256,
+            'PASS_RECORD_CONFLICT'
+          );
+          // All records are checked before the existing mutate append. Preserve
+          // old versions and other operations; only add normal tombstones.
+          return makeVersion({ ownerId, input: prior, recordId: id, prior, deleting: true });
+        });
       });
     },
     commitImport(input) {

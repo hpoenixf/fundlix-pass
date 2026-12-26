@@ -98,6 +98,33 @@ The initial conservative policy is intentional:
 
 Imported unverified memory is intentionally ineligible for the separate [selected startup briefing](records-and-sync.md#manual-cross-agent-startup-briefing). Any later correction or confidence review belongs to the ordinary explicit record update path; it must not be an implicit part of conversation extraction.
 
+## Explicit rollback of newly created selected memories
+
+撤销只处理原确认导入回执中由该批创建、且当前仍为原始版本的记忆。不是物理删除，也不是恢复整个旧数据库；后续独立记忆保持不动。
+
+The generic `delete` command tombstones one record. To undo a selected subset of newly created records together, retain the **exact original `commit-extraction` request** and its observed durable `receipt`. Review the original receipt changes; choose explicit record IDs from those changes. Use the currently observed generation and a new operation ID in a `rollback-extraction` JSON request containing exactly:
+
+```json
+{
+  "operationId": "undo-my-synthetic-selection",
+  "expectedGeneration": 1,
+  "originalRequest": {},
+  "recordIds": ["REPLACE_WITH_RECORD_UUID_FROM_ORIGINAL_RECEIPT"]
+}
+```
+
+Replace `originalRequest` with the complete, exact original confirmation input (including its operation ID, archive, proposal selection, preview digest and original generation). The example generation is only for a fixture vault that has one committed generation; use the actual current `verify` result. No raw archive is retained by Pass for reconstruction. If the original request or receipt cannot be verified, do not invent them.
+
+```sh
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo rollback-extraction < rollback-selection.json
+```
+
+The SDK method is `pass.rollbackExtraction(input)`:
+
+- It locates the original durable receipt in the same vault by the original operation identity and verifies its request digest against `digest(["commit-extraction", originalRequest])`. A caller-supplied receipt, an ordinary create receipt, unknown outcome, altered request or no-change receipt cannot establish rollback authority. An empty or out-of-receipt selection is refused.
+- Every selected ID must have originated in that receipt as a new active memory at revision 1, in its explicit original member scope, and must **still** have that exact current revision/digest and active status. If even one selected record has been changed, deleted, moved outside the allowed scope or is otherwise ineligible, the entire selected operation fails before publication. Later unrelated records and unselected edits are preserved. The caller must not use this as a general deletion mechanism.
+- The existing generation CAS and append/readback publish ordinary tombstone versions for all selected records together, with one normal operation receipt. The original commit receipt and old revisions remain intact; there is no physical deletion, automatic undo, reconstructed vault or extra store. Read back the new receipt and selected tombstones separately; an exact repeat of the same successful rollback operation returns that original rollback receipt and performs no further writes. A different operation to undo an already tombstoned record is refused.
+
 ## Deferred acceptance
 
-Semantic reconciliation, correction as part of candidate review, durable raw archive storage and retention, **rollback of a selected import**, authorized model or platform adapters, real-data security/authorization and independent Fundlix Agent recall remain separate unfinished work. No automatic import or rollback command, model call or vendor-history access is added. Until those gates are independently qualified, only synthetic fixtures are supported.
+Semantic reconciliation, correction as part of candidate review, durable raw archive storage and retention, authorized model or platform adapters, real-data security/authorization and independent Fundlix Agent recall remain separate unfinished work. No automatic import/rollback, model call or vendor-history access is implemented. Until those gates are independently qualified, only synthetic fixtures are supported.
