@@ -1,0 +1,136 @@
+name: Publish protected Pass preview tag
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+']
+
+permissions:
+  contents: read
+concurrency:
+  group: pass-npm-publish
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'hpoenixf/fundlix-pass' && github.event_name == 'push' &&
+      github.ref_type == 'tag' && github.ref_protected &&
+      github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      eligible: ${{ steps.guard.outputs.eligible }}
+      sha256: ${{ steps.seal.outputs.sha256 }}
+      archive: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          check-latest: false
+          package-manager-cache: false
+      - id: guard
+        run: |
+          set -euo pipefail
+          test "$(node --version)" = "v24.24.0"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$GITHUB_SHA"
+          git merge-base --is-ancestor HEAD origin/main
+          node scripts/npm-release.mjs check
+      - id: seal
+        env:
+          FUNDLIX_VERIFIED_DIR: ${{ runner.temp }}/verified-pass
+          npm_config_offline: 'true'
+          npm_config_audit: 'false'
+          npm_config_fund: 'false'
+        run: |
+          set -euo pipefail
+          mkdir "$FUNDLIX_VERIFIED_DIR"
+          npm test
+          node scripts/npm-release.mjs seal
+          npm_config_userconfig=/dev/null npm_config_cache="$(mktemp -d)" npm publish "$FUNDLIX_VERIFIED_DIR/package.tgz" --offline --ignore-scripts --dry-run --access public --tag next
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-pass-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified-pass/
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: verify
+    if: >-
+      github.repository == 'hpoenixf/fundlix-pass' && github.event_name == 'push' &&
+      github.ref_type == 'tag' && github.ref_protected &&
+      github.event.created && !github.event.deleted && !github.event.forced &&
+      needs.verify.outputs.eligible == 'true'
+    runs-on: ubuntu-24.04
+    environment: npm-production
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /package.json
+            /scripts/npm-release.mjs
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.verify.outputs.archive }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/verified-pass
+      - id: recheck
+        env:
+          FUNDLIX_VERIFIED_DIR: ${{ runner.temp }}/verified-pass
+          EXPECTED_SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: node scripts/npm-release.mjs recheck
+      - if: steps.recheck.outputs.eligible == 'true'
+        run: |
+          npm publish "$RUNNER_TEMP/verified-pass/package.tgz" --registry=https://registry.npmjs.org/ --access public --tag next --provenance --ignore-scripts --fetch-retries=0
+
+  consumer:
+    needs: [verify, publish]
+    if: >-
+      always() && github.event_name == 'push' && needs.verify.result == 'success' &&
+      (needs.publish.result == 'success' || needs.verify.outputs.eligible == 'false')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.verify.outputs.archive }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/verified-pass
+      - name: Verify anonymous registry artifact and exercise installed SDK, CLI and stdio
+        env:
+          FUNDLIX_VERIFIED_DIR: ${{ runner.temp }}/verified-pass
+          FUNDLIX_PUBLIC_TARBALL: ${{ runner.temp }}/verified-pass/public.tgz
+          EXPECTED_SHA256: ${{ needs.verify.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          node scripts/npm-release.mjs consumer
+          unset FUNDLIX_VERIFIED_DIR
+          node --test --test-name-pattern='actual single synthetic preview npm tarball' test/mcp-stdio.test.mjs
+          echo "Verified @fundlix/pass@${GITHUB_REF_NAME#v} · next · SHA-256 $EXPECTED_SHA256" >> "$GITHUB_STEP_SUMMARY"
