@@ -7,6 +7,8 @@ import {
   previewConversationExtraction
 } from './import/conversation.mjs';
 
+import { selectFinancialSummary } from './import/financial-document.mjs';
+
 const MAX_INPUT = 1024 * 1024;
 const HELP = `Fundlix Pass (synthetic candidate only)
 Usage: fundlix-pass --synthetic --vault NEW_OR_EXISTING_DIR --owner fixture-owner-ID COMMAND
@@ -16,6 +18,7 @@ Explicit synthetic memory selection commit: commit-extraction
 Explicit selected extraction rollback: rollback-extraction
 Explicit local self-report confirmation: review-memory
 Read-only selected memory handoff: briefing (JSON or Markdown)
+Read-only selected financial fields: financial-summary (JSON)
 Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
 Supply a single bounded JSON document on stdin for every command except verify.
 No model, network, account, password manager or real personal-data mode.
@@ -49,7 +52,8 @@ const commands = new Set([
   'commit-extraction',
   'rollback-extraction',
   'review-memory',
-  'briefing'
+  'briefing',
+  'financial-summary'
 ]);
 try {
   const args = process.argv.slice(2);
@@ -104,6 +108,12 @@ try {
                   value.extraction,
                   current
                 );
+        } else if (command === 'financial-summary') {
+          exact(value, ['members', 'recordId', 'memberId', 'expectedSha256', 'fields'],
+            'PASS_SELECTION_REQUIRED');
+          const { members, ...approval } = value;
+          result = selectFinancialSummary(pass,
+            { mode: options.mode, ownerId: options.ownerId, members }, approval);
         } else {
           const methods = {
             create: pass.create,
