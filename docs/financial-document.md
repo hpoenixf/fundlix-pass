@@ -39,3 +39,19 @@ A stable evidence digest binds the original page line to its document and fixtur
 Confirmation recomputes the preview, accepts only one `review-required` candidate and returns the original create input and expected generation. It does not write itself or grant authorization. The existing Pass service retains the actual generation-CAS and operation receipt, including exact request replay and read-only receipt recovery. An ordinary explicit selected JSON export of the resulting records preserves the source digest, values and revision chain; raw pages, key material and unselected records are absent. Such exports are synthetic owner-selected data, not automatically safe to share.
 
 The [financial document tests](../test/financial-document.test.mjs) exercise a fully invented statement and policy, repeat and changed extractions, edits/tombstones, wrong owner/member, source and unit refusals, stale-confirmation rejection, durable readback and separate-vault round trip. No OCR provider, network, server, model or real financial record is used.
+
+### Share one field without exporting a record
+
+Use `selectFinancialSummary(pass, scope, {recordId, memberId, expectedSha256, fields})`
+from the financial-document SDK after the owner chooses a current financial record
+and its fields. With `fields: ['renewalOn']`, the only payload is the renewal
+date (or `null`), labeled as a synthetic policy. No identifier, document hash,
+raw text, other policy, or prior revision is returned. This produces local
+plain data; it neither grants access nor sends anything. If the record was
+edited or removed, show the current state and ask the owner to select again.
+
+Ledger selections: `entryType`, `amount`, `occurredOn`. Policy selections:
+`policyType`, `coverage`, `premium`, `coveragePeriod`, `renewalOn`.
+Money always includes currency and the exact minor-unit string, and premiums
+include billing frequency. There is no default selection. Use ordinary
+selected-record export only when full-fidelity transfer is actually intended.
