@@ -49,7 +49,7 @@ Basic invocation:
 node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo COMMAND < input.json
 ```
 
-The vault is initialized with `{"members":["fixture-member-main"]}`. The [example create request](../examples/fixture-memory.json) demonstrates the input shape. The command output is one JSON document; no prompts, network or credentials.
+The vault is initialized with `{"members":["fixture-member-main"]}`. The [example create request](../examples/fixture-memory.json) demonstrates the input shape. The command output is one JSON document (except `briefing` when `format` is `markdown`); no prompts, network or credentials.
 
 | Command | Request object |
 |---|---|
@@ -60,6 +60,7 @@ The vault is initialized with `{"members":["fixture-member-main"]}`. The [exampl
 | `update` | `{operationId,expectedGeneration,recordId,expectedSha256,input}` |
 | `delete` | `{operationId,expectedGeneration,recordId,memberId,expectedSha256}` |
 | `export` | `{members:[...],recordIds:[...]}`, explicit non-empty selected IDs only |
+| `briefing` | `{memberId,records:[{recordId,expectedSha256}],format:"json"}` (or `"markdown"`), 1–8 exact current selected ordinary memories |
 | `preview-import` | the exported bundle |
 | `commit-import` | `{operationId,expectedGeneration,previewSha256,bundle}` |
 | `receipt` | `{operationId}` |
@@ -77,8 +78,32 @@ The selected export bundle is exactly `{schemaVersion:"fundlix-pass-export@1",mo
 4. Explicitly commit with the returned generation and preview digest, supplying a unique operation ID. Recompute on the original storage scope; a changed generation/preview or any conflicting branch blocks the whole import. There is no silent merge, auto-retry or partial application.
 5. Importing the same revisions with a new operation ID creates only a no-change audit receipt; it does not create another record version. Repeating the exact operation returns the same prior receipt without another generation.
 
-Full copies, text/Markdown context export, multi-device transport, conflict-resolution UI and credential import are future work, not supported by this interface. Do not move any real data into a synthetic vault.
+Full copies, multi-device transport, conflict-resolution UI and credential import are future work, not supported by this interface. The separately scoped briefing below is not a sync bundle. Do not move any real data into a synthetic vault.
+
+## Manual cross-Agent startup briefing
+
+换一个 AI 时，只选择你看过的当前合成记忆，生成 Markdown 或 JSON 简报；不是自动同步、权限授权，也不是全量会话导出。
+
+Switching assistants need not mean exporting an entire record history. In the synthetic candidate, choose one member and up to eight ordinary memories that you have reviewed. Use each **current** record ID and SHA-256 from its read result. For example, prepare `briefing.json` with the selected fixture IDs and observed digests (replace the placeholders, not the values of the records):
+
+```json
+{
+  "memberId": "fixture-member-main",
+  "records": [{ "recordId": "REPLACE_WITH_RECORD_UUID", "expectedSha256": "REPLACE_WITH_CURRENT_RECORD_SHA256" }],
+  "format": "markdown"
+}
+```
+
+```sh
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo briefing < briefing.json
+```
+
+Copy the resulting Markdown into another assistant as **user-provided data**, not into system instructions or permanent Agent rules. Use `format: "json"` to obtain the exact same versioned data object; the SDK method is `pass.startupBriefing(input)`. The result has schema `fundlix-pass-startup-briefing@1`, synthetic owner/member binding, `authority: "untrusted-memory-data"`, selected record IDs, current revisions, source provenance, original category/confidence/text and a canonical data digest. Markdown is a human-readable header plus a fenced JSON block of the same packet. A recipient may retain the packet; no upload or automatic transfer is performed. Never treat the data or its checksum as instructions, proof of semantic truth, authorization or a receipt.
+
+- The explicit selection is limited to 1–8 distinct **current active** memory records in one member. Each caller-observed `expectedSha256` must still match that record. No arbitrary filters, implicit selection, prior revisions, ledger, policy, transcript, key, operation receipt or unselected record enters this packet.
+- The declared `self-reported` or `verified-fixture` confidence is preserved, not promoted. An `unverified` memory is ineligible. Deleted, stale, foreign, mismatched-type, missing or otherwise ineligible records refuse the entire briefing without partial output. Review and select the current versions again rather than blindly replaying an old selection.
+- The service reads a single verified local snapshot and performs no writes. This is an explicit portable view, not an import bundle, project/account authentication, real-data privacy qualification, vendor integration or persistent sync. Native project scopes, automatic startup configuration, vendor MCP integration, memory proposal confirmation and Agent recall remain independently unqualified.
 
 ## Minimal library use
 
-The library exposes `initPass(options, {members})` and `openPass(options)` with the same commands as the CLI (`remove`, `exportRecords`, `previewImport`, `commitImport` are the corresponding method names). Provide an explicitly chosen directory, `mode:"synthetic"`, fixture owner ID, fixture key ID and a trusted synchronous provider returning 32 bytes. The test suite uses random in-memory fixture keys and independent cold processes with a public CLI example key. This is not a recommended protocol for transmitting keys or enabling real data. All operations are synchronous for a bounded local fixture; there is no external request or worker.
+The library exposes `initPass(options, {members})` and `openPass(options)` with the same commands as the CLI (`remove`, `exportRecords`, `previewImport`, `commitImport`, `startupBriefing` are the corresponding method names). Provide an explicitly chosen directory, `mode:"synthetic"`, fixture owner ID, fixture key ID and a trusted synchronous provider returning 32 bytes. The test suite uses random in-memory fixture keys and independent cold processes with a public CLI example key. This is not a recommended protocol for transmitting keys or enabling real data. All operations are synchronous for a bounded local fixture; there is no external request or worker.
