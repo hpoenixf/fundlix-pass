@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,mkdtempSync,readdirSync,rmSync} from 'node:fs';
+import {join,resolve} from 'node:path';
+import {sha256} from '../src/core/codec.mjs';
+import {initPass,openPass} from '../src/service/pass.mjs';
+import {prepareConversationExtraction,previewConversationExtraction} from '../src/import/conversation.mjs';
+const owner='fixture-owner-demo',member='fixture-member-main',mode='synthetic';
+const scope={ownerId:owner,members:[member],mode};
+const snapshot=d=>Object.fromEntries(readdirSync(d).sort().map(n=>[n,sha256(readFileSync(join(d,n)))]));
+test('unrelated explicitly selected same-category fixture statements remain blocked by current conservative comparison contract',t=>{
+  const base=mkdtempSync(resolve('test-output','independent-claim-'));t.after(()=>rmSync(base,{recursive:true,force:true}));
+  const directory=join(base,'vault'),opts={directory,mode,ownerId:owner,keyId:'fixture-key-probe',keyProvider:()=>Buffer.alloc(32,12)};
+  initPass(opts,{members:[member]});const p=openPass(opts);
+  const input=JSON.parse(readFileSync(new URL('../examples/fixture-conversation-preview.json',import.meta.url)));
+  input.archive.messages.push({conversationId:'fixture-conversation-notebook',messageId:'fixture-message-notebook',role:'user',sentAt:'2026-01-31T01:00:00Z',text:'fixture: I prefer blue notebooks.'});
+  input.selectedMessageIds.push('fixture-message-notebook');
+  const packet=prepareConversationExtraction(scope,input.archive,input.selectedMessageIds);
+  const first=input.extraction.proposals[0],second={...first,candidateId:'fixture-candidate-notebook',text:'fixture: prefers blue notebooks',evidenceMessageId:'fixture-message-notebook',timeReference:'absolute'};
+  const request=proposals=>({...input,extraction:{...input.extraction,packetSha256:packet.sha256,proposals}});
+  function preview(i){return previewConversationExtraction(scope,i.archive,i.selectedMessageIds,i.extraction,p.list({members:[member],kind:'memory',includeDeleted:false}));}
+  function commit(i,op,ids,g){return p.commitExtraction({...i,operationId:op,expectedGeneration:g,previewSha256:preview(i).sha256,selectedCandidateIds:ids});}
+  const combined=request([first,second]);const empty=snapshot(directory),combinedPreview=preview(combined);
+  assert.deepEqual(combinedPreview.rows.map(r=>r.status),['comparison-required','comparison-required']);
+  assert.throws(()=>commit(combined,'both',[first.candidateId,second.candidateId],0),{code:'PASS_EXTRACTION_CONFLICT'});
+  assert.throws(()=>commit(combined,'one-from-both',[first.candidateId],0),{code:'PASS_EXTRACTION_CONFLICT'});
+  assert.deepEqual(snapshot(directory),empty);assert.equal(p.receipt({operationId:'both'}),null);
+  const firstOnly=request([first]),secondOnly=request([second]);
+  assert.equal(preview(firstOnly).rows[0].status,'review-required');
+  const done=commit(firstOnly,'first-only',[first.candidateId],0);
+  const r=p.read({memberId:member,recordId:done.changes[0].recordId,revision:null});
+  p.reviewMemory({operationId:'first-confirm',expectedGeneration:1,recordId:r.recordId,memberId:member,expectedSha256:r.sha256,confirmation:'self-reported'});
+  const beforeSecond=snapshot(directory),secondPreview=preview(secondOnly);
+  assert.equal(secondPreview.rows[0].status,'comparison-required');assert.equal(secondPreview.rows[0].comparisons.length,1);
+  assert.throws(()=>commit(secondOnly,'second-only',[second.candidateId],2),{code:'PASS_EXTRACTION_CONFLICT'});
+  assert.deepEqual(snapshot(directory),beforeSecond);assert.equal(p.verify().active,1);assert.equal(p.receipt({operationId:'second-only'}),null);
+  const current=p.read({memberId:member,recordId:r.recordId,revision:null});
+  assert.equal(p.startupBriefing({memberId:member,records:[{recordId:current.recordId,expectedSha256:current.sha256}],format:'json'}).records.length,1);
+  console.log(JSON.stringify({twoIndependentSameCategory:'blocked',oneFromBatch:'blocked',afterFirstConfirmedSecond:'blocked',noPartialWrite:true,existingConfirmedMemoryRetained:true,notSemanticClassifier:true}));
+});
