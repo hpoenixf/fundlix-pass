@@ -1,4 +1,6 @@
-import { digest, exact, hash, integer, requireThat, same } from '../core/codec.mjs';
+import { canonical, digest, exact, fail, hash, integer, parseJson, requireThat, same, sha256 } from '../core/codec.mjs';
+import { generations, initializeGenerations } from '../storage/generations.mjs';
+import { keyIdValid } from '../security/sealed.mjs';
 import {
   MODE, MAX_VERSIONS, ownerIdValid, membersValid, fixtureTextValid,
   validateInput, validateHistory
@@ -203,4 +205,81 @@ export function selectFinancialSummary(pass, scope, approval) {
   requireThat(fields.every((f) => Object.hasOwn(project, f)), 'PASS_SELECTION_REQUIRED');
   return { mode: MODE, kind: record.kind,
     fields: Object.fromEntries(fields.map((f) => [f, project[f]()])) };
+}
+
+// An explicit, immutable, separate one-document fixture archive. Reuse the
+// existing private storage and AEAD; never accept an opaque real file.
+const ARCHIVE = 'fundlix-pass-fixture-archive@1';
+const ORIGINAL_FORMAT = 'canonical-financial-transcript-json@1';
+const MAX_ORIGINAL = 256 * 1024;
+
+function archiveOptions(options) {
+  exact(options, ['mode', 'ownerId', 'directory', 'keyId', 'keyProvider'], 'PASS_SCOPE_DENIED');
+  requireThat(options.mode === MODE && ownerIdValid(options.ownerId), 'PASS_SYNTHETIC_ONLY');
+  requireThat(typeof options.directory === 'string' && options.directory.length > 0 &&
+    keyIdValid(options.keyId) && typeof options.keyProvider === 'function', 'PASS_KEY_REQUIRED');
+  const validateState = (state, prior) => {
+    exact(state, ['schemaVersion', 'mode', 'ownerId', 'generation', 'previousFileSha256',
+      'originalFormat', 'originalSha256', 'document'], 'PASS_INTEGRITY');
+    requireThat(state.schemaVersion === ARCHIVE && state.mode === MODE &&
+      state.ownerId === options.ownerId && state.generation === 0 &&
+      state.previousFileSha256 === null && state.originalFormat === ORIGINAL_FORMAT &&
+      prior === null, 'PASS_INTEGRITY');
+    checkedDocument(state.document, options);
+    const bytes = Buffer.from(canonical(state.document), 'utf8');
+    requireThat(bytes.length <= MAX_ORIGINAL && sha256(bytes) === state.originalSha256, 'PASS_INTEGRITY');
+  };
+  return { ...options, validateState };
+}
+function archiveReceipt(state) {
+  return { schemaVersion: ARCHIVE, mode: MODE, ownerId: state.ownerId, status: 'archived',
+    originalFormat: ORIGINAL_FORMAT, sourceType: state.document.sourceType, asOf: state.document.asOf,
+    documentSha256: state.document.contentSha256, originalSha256: state.originalSha256 };
+}
+function readChosenArchive(options, selection) {
+  exact(selection, ['documentSha256', 'originalSha256'], 'PASS_SELECTION_REQUIRED');
+  requireThat(hash(selection.documentSha256) && hash(selection.originalSha256), 'PASS_SELECTION_REQUIRED');
+  const state = generations(archiveOptions(options)).read({ durable: true }).state;
+  requireThat(state.originalSha256 === selection.originalSha256 &&
+    state.document.contentSha256 === selection.documentSha256, 'PASS_DOCUMENT_ARCHIVE_CONFLICT');
+  return state;
+}
+
+// Exact bytes (canonical invented JSON only), not raw PDF input, and the
+// caller's explicitly chosen independent directory. Never overwrite it.
+export function archiveFinancialFixture(options, originalBytes) {
+  const storageOptions = archiveOptions(options);
+  const doc = parseJson(originalBytes, MAX_ORIGINAL, INVALID);
+  checkedDocument(doc, options);
+  requireThat(Buffer.from(canonical(doc), 'utf8').equals(originalBytes), INVALID);
+  const state = { schemaVersion: ARCHIVE, mode: MODE, ownerId: options.ownerId,
+    generation: 0, previousFileSha256: null, originalFormat: ORIGINAL_FORMAT, originalSha256: sha256(originalBytes), document: doc };
+  let storage;
+  try {
+    storage = initializeGenerations(storageOptions, state);
+  } catch (error) {
+    if (error?.code !== 'PASS_VAULT_EXISTS') throw error;
+    // Existing directory is safe to read but never to reinitialize. Only the
+    // exact same original is accepted as an idempotent repeat.
+    return archiveReceipt(readChosenArchive(options, {
+      documentSha256: doc.contentSha256, originalSha256: state.originalSha256
+    }));
+  }
+  try {
+    const stored = storage.read({durable: true}).state;
+    requireThat(same(stored, state), 'PASS_INTEGRITY');
+    return archiveReceipt(stored);
+  } catch {
+    // Publication may already have succeeded; recover by exact digest readback.
+    fail('PASS_OUTCOME_UNKNOWN');
+  }
+}
+
+// Recover a receipt or explicitly retrieve the selected original separately.
+// Ordinary record export, financial summary and MCP never call this reader.
+export function recoverFinancialFixtureReceipt(options, selection) {
+  return archiveReceipt(readChosenArchive(options, selection));
+}
+export function readArchivedFinancialFixture(options, selection) {
+  return Buffer.from(canonical(readChosenArchive(options, selection).document), 'utf8');
 }

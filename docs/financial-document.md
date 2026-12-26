@@ -1,10 +1,10 @@
 # Synthetic financial-document review
 
-This SDK adapter is a first, deliberately small slice of [#4](https://github.com/hpoenixf/fundlix-pass/issues/4). It accepts invented page transcripts and a separately supplied extraction candidate, then prepares **one** ordinary ledger or policy record for explicit review. It does not upload, open, OCR, store or authenticate any real PDF. It does not infer investment performance, recommend products, expose raw documents to an Agent, or change key management. The original document archive and additional financial record types remain unimplemented. Never use real statements or policies.
+This SDK adapter is a first, deliberately small slice of [#4](https://github.com/hpoenixf/fundlix-pass/issues/4). It accepts invented page transcripts and a separately supplied extraction candidate, then prepares **one** ordinary ledger or policy record for explicit review. It does not upload, open, OCR, store or authenticate any real PDF. It does not infer investment performance, recommend products, expose raw documents to an Agent, or change key management. Real PDF storage and additional financial record types remain unimplemented; an explicit local fixture-transcript archive is available below. Never use real statements or policies.
 
 ## Source and candidate
 
-An object with exact schema `fundlix-pass-fixture-document@1` contains `mode:"synthetic"`, the selected fixture `ownerId`, `sourceType` (`investment-statement` or `insurance-policy`), `asOf` (calendar date), `pages` and `contentSha256`. Pages have contiguous 1-based `page` values and nonempty lines of existing valid fixture text; eight pages, 32 lines per page at most. The digest is the existing canonical JSON digest of the pages, **not a raw PDF hash or authentication of the issuer**. The source transcript is supplied locally by the caller and not stored by this adapter.
+An object with exact schema `fundlix-pass-fixture-document@1` contains `mode:"synthetic"`, the selected fixture `ownerId`, `sourceType` (`investment-statement` or `insurance-policy`), `asOf` (calendar date), `pages` and `contentSha256`. Pages have contiguous 1-based `page` values and nonempty lines of existing valid fixture text; eight pages, 32 lines per page at most. The digest is the existing canonical JSON digest of the pages, **not a raw PDF hash or authentication of the issuer**. The source transcript is supplied locally by the caller. Preview and ordinary record commit do not automatically archive it; explicit synthetic transcript storage is described below.
 
 The separate `fundlix-pass-financial-extraction@1` object contains the matching `contentSha256` and at most 32 rows, each exactly `{candidateId, memberId, type, page, line, certainty, value}`. Candidate IDs are fixture-only. `page` and `line` select a real supplied line and cannot repeat. The supplied extraction is untrusted even when `certainty:"stated"`.
 
@@ -75,9 +75,64 @@ explicit owner-authorized financial review scope for a document shared across
 members; do not treat a narrow preview as an owner-wide duplicate guarantee.
 Do not broaden a member selection automatically.
 
-The adapter also does not archive the original bytes. The anchor digest identifies
-a supplied fixture page and line; it cannot recover the transcript, the document
-itself, or a page location without the original supplied context. The existing
+Ordinary preview and record commit also do not archive the original bytes. The
+explicit fixture-transcript archive below can retain those canonical transcript
+bytes, but not the original PDF. The anchor digest identifies a supplied fixture
+page and line; it cannot on its own recover the transcript, the document itself,
+or a page location without the original supplied context. The existing
 record export and selected summary do not substitute for an original-document
 archive. A future archive and owner-wide source identity check must preserve
 member isolation and bind confirmation to the existing write/receipt transaction.
+
+### Optional local fixture-transcript archive
+
+The synthetic SDK can now keep one **canonical invented page transcript**, format
+`canonical-financial-transcript-json@1`, in an explicitly selected independent
+archive directory. This is **not** PDF ingestion or PDF storage. The original
+fixture transcript bytes are `Buffer.from(canonical(document), 'utf8')`, using
+the existing restricted canonical JSON codec (no trailing newline). Maximum
+input 256 KiB, existing page/line bounds still apply. Opaque bytes, real-mode
+documents, noncanonical JSON and invalid page digests are all refused before
+a new directory is initialized.
+
+```js
+import {
+  archiveFinancialFixture, recoverFinancialFixtureReceipt, readArchivedFinancialFixture
+} from '@fundlix/pass/financial-document'
+
+// archiveOptions: explicitly chosen private local archive directory, synthetic owner
+// and the existing in-memory key provider binding. Never reuse the ordinary vault path.
+const receipt = archiveFinancialFixture(archiveOptions, originalFixtureBytes)
+const selectedArchive = {
+  documentSha256: receipt.documentSha256,
+  originalSha256: receipt.originalSha256
+}
+// Recovery returns metadata only; exactly selecting both hashes in the explicit
+// owner-bound archive allows the original synthetic transcript to be retrieved.
+recoverFinancialFixtureReceipt(archiveOptions, selectedArchive)
+const transcript = JSON.parse(readArchivedFinancialFixture(archiveOptions, selectedArchive))
+// Use the ordinary preview / explicit selection / create receipt workflow above.
+```
+
+The original-byte digest hashes the entire canonical transcript. The page digest
+still identifies the supplied pages, and the existing financial record's evidence
+anchor binds page/line. No inferred issuer identity, PDF hash, archive path, raw
+text, or credentials are added to ordinary records or the selected summary. No
+catalog or automatic lookup is provided; retain the local explicit receipt
+selection and archive location. Do not infer a source location from the digest.
+The same exact original in the same selected archive directory is idempotent and
+returns the same metadata receipt; different originals never overwrite it.
+An incomplete or unknown publication must be reconciled with that exact location
+and both hashes, not replayed into a new directory. Separate directories are
+independent: this does not guarantee global deduplication.
+
+The archive reuses the original private directory and authenticated generation-zero
+storage with durable readback. It introduces no parallel encryption, background
+uploads, document parsing/extraction, MCP or CLI exposure, or real member/client
+authorization. Keep [the synthetic safety boundary](security.md). A separate
+storage-primitive test roundtrips a tiny invented PDF binary via bounded
+canonical base64 and SHA-256. This demonstrates reversible encrypted binary
+storage mechanics, **not** a public PDF ingress or real-document security
+qualification. Actual owner-selected source PDF storage, secure keys, retention,
+member permissions and the owner-wide typed source identity from #4 remain
+separate unfinished acceptance work.
