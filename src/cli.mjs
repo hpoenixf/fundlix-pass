@@ -14,6 +14,7 @@ Commands: init create read list update delete export preview-import commit-impor
 Read-only conversation commands: prepare-extraction preview-extraction
 Explicit synthetic memory selection commit: commit-extraction
 Explicit selected extraction rollback: rollback-extraction
+Explicit local self-report confirmation: review-memory
 Read-only selected memory handoff: briefing (JSON or Markdown)
 Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
 Supply a single bounded JSON document on stdin for every command except verify.
@@ -47,6 +48,7 @@ const commands = new Set([
   'preview-extraction',
   'commit-extraction',
   'rollback-extraction',
+  'review-memory',
   'briefing'
 ]);
 try {
@@ -111,6 +113,7 @@ try {
             delete: pass.remove,
             export: pass.exportRecords,
             briefing: pass.startupBriefing,
+            'review-memory': pass.reviewMemory,
             'commit-extraction': pass.commitExtraction,
             'rollback-extraction': pass.rollbackExtraction,
             'preview-import': pass.previewImport,

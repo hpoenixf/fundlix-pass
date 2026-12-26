@@ -61,6 +61,7 @@ The vault is initialized with `{"members":["fixture-member-main"]}`. The [exampl
 | `update` | `{operationId,expectedGeneration,recordId,expectedSha256,input}` |
 | `delete` | `{operationId,expectedGeneration,recordId,memberId,expectedSha256}` |
 | `export` | `{members:[...],recordIds:[...]}`, explicit non-empty selected IDs only |
+| `review-memory` | `{operationId,expectedGeneration,recordId,memberId,expectedSha256,confirmation:"self-reported"}` |
 | `briefing` | `{memberId,records:[{recordId,expectedSha256}],format:"json"}` (or `"markdown"`), 1–8 exact current selected ordinary memories |
 | `preview-import` | the exported bundle |
 | `commit-import` | `{operationId,expectedGeneration,previewSha256,bundle}` |
@@ -80,6 +81,54 @@ The selected export bundle is exactly `{schemaVersion:"fundlix-pass-export@1",mo
 5. Importing the same revisions with a new operation ID creates only a no-change audit receipt; it does not create another record version. Repeating the exact operation returns the same prior receipt without another generation.
 
 Full copies, multi-device transport, conflict-resolution UI and credential import are future work, not supported by this interface. The separately scoped briefing below is not a sync bundle. Do not move any real data into a synthetic vault.
+
+## Confirm a current unverified memory
+
+读回待确认的合成记忆，明确认可原文字确实是自己的陈述，才将可信度改成
+`self-reported`。这不是独立事实核验，不会自动共享给任何 Agent。
+
+A conversation extraction commit deliberately creates an `unverified` ordinary
+memory. If the local operator reviews its exact current text and confirms it as
+their own statement, use the narrow `review-memory` command (SDK:
+`pass.reviewMemory(input)`) instead of resubmitting the entire record. Read the
+current record and the vault generation first; replace the placeholders below
+with those observed values, only after explicit confirmation.
+
+```json
+{
+  "operationId": "confirm-observed-memory",
+  "expectedGeneration": 1,
+  "recordId": "REPLACE_WITH_RECORD_UUID",
+  "memberId": "fixture-member-main",
+  "expectedSha256": "REPLACE_WITH_CURRENT_RECORD_SHA256",
+  "confirmation": "self-reported"
+}
+```
+
+```sh
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo review-memory < review.json
+```
+
+Only an active, current, ordinary unverified memory of the specified member
+can be confirmed. The operation creates an ordinary next revision with the
+same text, category, origin, source date and evidence digest. No additional
+authority or new truth claim is inferred. An already confirmed, deleted,
+non-memory record is refused (`PASS_MEMORY_REVIEW_INELIGIBLE`); a stale SHA or
+generation requires a new read and confirmation. Use an explicit ordinary
+update for a correction instead, not this confirmation. The host must obtain actual local
+confirmation; the synthetic CLI field alone does not authenticate the owner
+or their statement. The existing durable operation receipt and exact replay
+rules apply; read back the receipt and the new record revision independently.
+
+To make this record available to a different local synthetic vault, explicitly
+select/export it, preview and commit the receiving vault's import, then verify
+the received revision. Read and select its latest current SHA for the
+[startup briefing](#manual-cross-agent-startup-briefing). Confirmation alone
+does not disclose anything, does not authorize transport or automatically
+sync, and does not create a startup briefing. Both vaults retain the original
+source revision in their selected history, while the briefing contains only
+the reviewed current revision. Native Agent adapters and real personal-data
+use remain outside this qualification.
 
 ## Manual cross-Agent startup briefing
 
@@ -103,7 +152,7 @@ Copy the resulting Markdown into another assistant as **user-provided data**, no
 
 - The explicit selection is limited to 1–8 distinct **current active** memory records in one member. Each caller-observed `expectedSha256` must still match that record. No arbitrary filters, implicit selection, prior revisions, ledger, policy, reference, transcript, key, operation receipt or unselected record enters this packet.
 - The declared `self-reported` or `verified-fixture` confidence is preserved, not promoted. An `unverified` memory is ineligible. Deleted, stale, foreign, mismatched-type, missing or otherwise ineligible records refuse the entire briefing without partial output. Review and select the current versions again rather than blindly replaying an old selection.
-- The service reads a single verified local snapshot and performs no writes. This is an explicit portable view, not an import bundle, project/account authentication, real-data privacy qualification, vendor integration or persistent sync. Native project scopes, automatic startup configuration, vendor MCP integration, memory proposal confirmation and Agent recall remain independently unqualified.
+- The service reads a single verified local snapshot and performs no writes. This is an explicit portable view, not an import bundle, project/account authentication, real-data privacy qualification, vendor integration or persistent sync. Native project scopes, automatic startup configuration, vendor MCP integration, automatic memory proposal confirmation and Agent recall remain independently unqualified.
 
 ## Lightweight reference records (synthetic only)
 
