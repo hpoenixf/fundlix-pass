@@ -1,7 +1,7 @@
 {
   "name": "@fundlix/pass",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0-alpha.1",
+  "private": false,
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -39,5 +39,19 @@
     "docs/conversation-import.md",
     "docs/financial-document.md",
     "docs/mcp-stdio.md"
-  ]
+  ],
+  "description": "Experimental synthetic-only local fixture toolkit. Not for real personal data, passwords, credentials, bills or policies.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hpoenixf/fundlix-pass.git"
+  },
+  "homepage": "https://fundlix.net/developers/pass/",
+  "bugs": {
+    "url": "https://github.com/hpoenixf/fundlix-pass/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "tag": "next",
+    "registry": "https://registry.npmjs.org/"
+  }
 }

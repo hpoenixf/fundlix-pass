@@ -14,7 +14,7 @@ The separate `fundlix-pass-financial-extraction@1` object contains the matching 
 
 ## Review, one record at a time
 
-Use the same selected synthetic owner/member scope for the original Pass service and the adapter. The SDK subpath is available in the existing private npm candidate; from a source checkout the same module is `src/import/financial-document.mjs`. No public npm publication is claimed.
+Use the same selected synthetic owner/member scope for the original Pass service and the adapter. The SDK subpath is available in the experimental synthetic-only npm candidate; from a source checkout the same module is `src/import/financial-document.mjs`. No public npm publication is claimed.
 
 ```js
 import {

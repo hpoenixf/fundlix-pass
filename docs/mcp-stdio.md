@@ -1,6 +1,6 @@
 # Pass Connect: local synthetic MCP
 
-One private package, `@fundlix/pass` (version `0.0.0` development candidate), exposes the existing SDK, `fundlix-pass` CLI and `fundlix-pass-mcp` local process. All three use the same record service. This is an offline contract test for [#3](https://github.com/hpoenixf/fundlix-pass/issues/3), not a published npm release, production integration, full MCP implementation or real account authorization.
+One synthetic-only experimental package, `@fundlix/pass` (version `0.1.0-alpha.1` preview candidate; target npm tag `next`), exposes the existing SDK, `fundlix-pass` CLI and `fundlix-pass-mcp` local process. All three use the same record service. This is an offline contract test for [#3](https://github.com/hpoenixf/fundlix-pass/issues/3), not proof of registry publication, production integration, full MCP implementation or real account authorization.
 
 ## Explicit one-record opt-in
 
@@ -46,11 +46,11 @@ npm pack --dry-run --json --ignore-scripts --offline
 npm pack --json --ignore-scripts --offline
 ```
 
-Install the resulting `fundlix-pass-0.0.0.tgz` in an empty consumer directory on the same qualified host. Establish its own package boundary so npm cannot select a parent project, with no dependency fetch or installs elsewhere:
+Install the resulting `fundlix-pass-0.1.0-alpha.1.tgz` in an empty consumer directory on the same qualified host. Establish its own package boundary so npm cannot select a parent project, with no dependency fetch or installs elsewhere:
 
 ```sh
 printf '%s\n' '{"private":true,"type":"module"}' > package.json
-npm --prefix "$PWD" install --offline --ignore-scripts --no-audit --no-fund --package-lock=false /absolute/path/fundlix-pass-0.0.0.tgz
+npm --prefix "$PWD" install --offline --ignore-scripts --no-audit --no-fund --package-lock=false /absolute/path/fundlix-pass-0.1.0-alpha.1.tgz
 ```
 
 The package deliberately ships only the explicit runtime files and contract documentation plus npm's README, LICENSE and package metadata. Source checkout examples and tests, caches, vaults, keys/credential files, logs and repository metadata are excluded.
@@ -76,4 +76,4 @@ printf '%s\n' '{"members":["fixture-member-main"]}' | ./node_modules/.bin/fundli
 printf '%s\n' '{"operationId":"demo-one","expectedGeneration":0,"input":{"kind":"memory","memberId":"fixture-member-main","provenance":{"source":"synthetic-fixture","asOf":"2026-01-31","evidenceSha256":null},"value":{"category":"preference","confidence":"unverified","text":"fixture: prefers dewdrop tea"}}}' | ./node_modules/.bin/fundlix-pass --synthetic --vault ./demo-pass --owner fixture-owner-demo create
 ```
 
-This is a local candidate, not an instruction to publish it or install from the public registry. Tests compare the full record returned by the installed SDK, CLI and stdio process, without a model or vendor client. Mac, Windows, real identity/security, real personal-data mode, hosted or remote sync and any integration with an existing AI service are unqualified.
+This local qualification does not establish an actual registry upload. Install the exact public preview only after independent version and integrity readback, never a staging placeholder. Tests compare the full record returned by the installed SDK, CLI and stdio process, without a model or vendor client. Mac, Windows, real identity/security, real personal-data mode, hosted or remote sync and any integration with an existing AI service are unqualified.

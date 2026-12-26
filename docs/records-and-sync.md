@@ -189,7 +189,7 @@ tags use `fixture-tag-...` with the same fixture safety checks. The original
 revision and its source `provenance.asOf` remain the saved date, and the latest
 revision gives the last supplied source date (not a measured system timestamp).
 
-For a local SDK handle, the same private npm candidate exposes:
+For a local SDK handle, the same synthetic-only npm preview candidate exposes:
 
 ```js
 import { previewReference, searchReferences } from '@fundlix/pass/references'

@@ -9,6 +9,7 @@ import { sha256 } from '../src/core/codec.mjs';
 import { owner, member, other, memory, newRequest, read, workspace } from './fixtures.mjs';
 
 const cliSource = resolve('src/cli.mjs');
+const packageManifest = JSON.parse(readFileSync(resolve('package.json')));
 const mcpSource = resolve('src/mcp/stdio.mjs');
 const init = (id = 1, protocolVersion = '2025-11-25') => ({
   jsonrpc: '2.0',
@@ -132,7 +133,7 @@ test('stdio lifecycle, fixed no-argument tool, errors and unchanged scoped recor
   assert.deepEqual(negotiated.result, {
     protocolVersion: '2025-11-25',
     capabilities: { tools: { listChanged: false } },
-    serverInfo: { name: 'fundlix-pass', version: '0.0.0' }
+    serverInfo: { name: 'fundlix-pass', version: packageManifest.version }
   });
   assert.deepEqual(ping.result, {});
   assert.equal(list.result.tools.length, 1);
@@ -370,7 +371,7 @@ for (const protocolVersion of ['2025-06-18', '2025-11-25']) test(
 );
 
 test(
-  'actual single private npm tarball allowlist, offline cold install and identical SDK, CLI and MCP record',
+  'actual single synthetic preview npm tarball allowlist, offline cold install and identical SDK, CLI and MCP record',
   { timeout: 30000 },
   (t) => {
     const root = workspace(t),
@@ -433,7 +434,7 @@ test(
     assert.deepEqual(readdirSync(packs), []);
     const actual = JSON.parse(npm(packArgs, process.cwd()))[0];
     assert.deepEqual(actual.files.map((x) => x.path).sort(), expected);
-    assert.equal(actual.filename, 'fundlix-pass-0.0.0.tgz');
+    assert.equal(actual.filename, 'fundlix-pass-' + packageManifest.version + '.tgz');
     const tarball = join(packs, actual.filename);
     const tar = spawnSync('tar', ['-tzf', tarball], { encoding: 'utf8', timeout: 10000 });
     assert.equal(tar.status, 0, tar.stderr);
@@ -445,10 +446,14 @@ test(
     assert.deepEqual(readFileSync(resolve('package.json')), sourceManifest);
     const installed = join(consumer, 'node_modules', '@fundlix', 'pass');
     const installedPackage = JSON.parse(readFileSync(join(installed, 'package.json')));
-    assert.equal(installedPackage.private, true);
+    assert.equal(installedPackage.private, false);
+    assert.equal(installedPackage.publishConfig.access, 'public');
+    assert.equal(installedPackage.publishConfig.tag, 'next');
+    assert.equal(installedPackage.publishConfig.registry, 'https://registry.npmjs.org/');
     assert.equal(installedPackage.license, 'MIT');
     assert.deepEqual(readFileSync(join(installed, 'LICENSE')), readFileSync(resolve('LICENSE')));
-    assert.equal(installedPackage.version, '0.0.0');
+    assert.equal(installedPackage.version, packageManifest.version);
+    assert.match(installedPackage.version, /^\d+\.\d+\.\d+-alpha\.\d+$/u);
     assert.equal(installedPackage.dependencies, undefined);
     assert.equal(installedPackage.optionalDependencies, undefined);
     assert.deepEqual(Object.keys(installedPackage.bin).sort(), [

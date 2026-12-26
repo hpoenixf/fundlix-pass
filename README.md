@@ -8,15 +8,32 @@
 
 Fundlix Pass is an independent, local-first Personal Data Passport. Memories, household financial records and insurance records belong to their owner, not a particular model or Agent. Passwords and credentials are a separate, privileged security domain.
 
-**Current status / 当前状态:** Experimental, synthetic-only P0 candidate / 实验版本，仅合成数据。 The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only synthetic conversation extraction preview, a one-record local stdio MCP adapter, and explicitly selected synthetic memory briefings for manual cross-Agent handoff. MIT-licensed source; the npm candidate remains private and unpublished. No production vault, real personal-data mode, remote sync backend or Agent integration yet.
+**Current status / 当前状态:** Experimental, synthetic-only P0 candidate / 实验版本，仅合成数据。 The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only synthetic conversation extraction preview, a one-record local stdio MCP adapter, and explicitly selected synthetic memory briefings for manual cross-Agent handoff. MIT-licensed source; `0.1.0-alpha.1` is a public **synthetic preview** candidate for the npm `next` tag, not a stable or production release. Publication is not claimed until independently verified. No production vault, real personal-data mode, remote sync backend or Agent integration yet.
+
+**Safety / 安全限制:** The mandatory synthetic mode and fixture labels are not a personal-data classifier. Do not supply actual names, private memories or conversations, passwords, keys, financial records, authentic bills or policies, even by relabeling them as fixtures. The CLI and MCP use a publicly derivable demonstration key with **no real confidentiality guarantee**. The SDK's injectable fixture key provider is not qualified for real-data protection.
+
+**仅实验合成数据，禁止真实资料。** 不得把真实姓名、对话、记忆、账号密码、密钥、家庭账单或保单伪装为 fixture；这些标记不是隐私分类器。CLI/MCP 的演示密钥公开可推导，不能保护真实资料。SDK 密钥管理、授权与生产安全尚未完成独立资格验收。
 
 [Developer docs](https://fundlix.net/developers/pass/) · [开发者文档](https://fundlix.net/zh-CN/developers/pass/)
 
 ## Try the synthetic core / 免 Key 的合成体验
 
-The commands below run from a source checkout (fixture examples are not shipped in the package). Use Node.js 24.24.0 on a local Linux filesystem supporting ordinary file permissions, same-directory hard links and directory fsync. No third-party runtime dependencies, cloud account, database, model API or dependency installation.
+The source-checkout commands below and the installed synthetic preview use the same service (fixture examples and tests are not shipped in the package). Use Node.js 24.24.0 on a local Linux filesystem supporting ordinary file permissions, same-directory hard links and directory fsync. No third-party runtime dependencies, cloud account, database, model API or dependency installation.
 
 只需 Node.js 24.24.0。本次仅验收 Linux 本地合成数据；不要输入真实个人资料、密码、密钥、账单或保单原件。
+
+### npm preview / npm 实验预览
+
+After the exact version is publicly verified, install it in a new empty consumer project. Do not install an npm staging placeholder or rely on an unverified `latest` tag. 本版只在 `next` 通道交付；真实公开版本核验后再使用以下命令，不代表生产可用。
+
+```sh
+npm install --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.1
+./node_modules/.bin/fundlix-pass --help
+```
+
+See the SDK, CLI and actual local stdio protocol examples in [the offline package guide / 离线安装及示例](docs/mcp-stdio.md). Use an explicit, disposable synthetic vault only. The source checkout below is another way to run the same fixture operations.
+
+### Source checkout / 源码目录
 
 ```sh
 npm test
@@ -40,7 +57,7 @@ After the first creation, `verify` reports one active record, one version and on
 1. **Security and storage / 安全与存储:** a standard authenticated-encryption envelope, an injected key-provider interface and immutable local generations. Owner binding, durable compare-and-swap and receipt readback are explicit. Real key management, identity, rotation, retention and incident recovery remain separate qualifications.
 2. **Domain records / 领域记录:** typed ordinary memories, ledger events and insurance policies. Preserve provenance, member, revision, amounts and dates. Credentials and passwords are not ordinary memories or a supported record kind.
 3. **Data service / 数据服务:** validated create, read, list, update, tombstone, selected export, preview and atomic import with conflicts. A durable receipt exists only after the original local commit is verified. Sync is an explicit file exchange, not a background service.
-4. **Host interfaces / 接入层:** the current zero-dependency SDK, CLI and explicitly selected read-only stdio MCP share the exact service in one private npm package candidate. The same service can produce a bounded, read-only JSON/Markdown startup briefing from selected current synthetic memories. Additional MCP tools, optional GUI, OCR and Agent integration are separate adapters, not alternative storage owners.
+4. **Host interfaces / 接入层:** the current zero-dependency SDK, CLI and explicitly selected read-only stdio MCP share the exact service in one synthetic-only npm preview candidate. The same service can produce a bounded, read-only JSON/Markdown startup briefing from selected current synthetic memories. Additional MCP tools, optional GUI, OCR and Agent integration are separate adapters, not alternative storage owners.
 
 Keep the project independently usable without Fundlix Agent, OpenBao, a model API, cloud account or remote database. Use a public, documented, versioned portable record contract; do not claim compatibility or external-service availability without verification.
 
@@ -58,6 +75,6 @@ Never commit actual personal records, credentials or raw financial documents. Te
 
 ## Contribution checks / 开发验证
 
-Run `npm test` with Node.js 24.24.0 on Linux before opening a PR. The single GitHub Actions **Verify** job runs the same synthetic tests on pull requests targeting main and main-branch pushes, cancels superseded runs on the same PR/ref, and includes the existing offline package/cold-consumer checks. No model calls, database, external credentials, container or publishing workflow.
+Run `npm test` with Node.js 24.24.0 on Linux before opening a PR. The single GitHub Actions **Verify** job runs the same synthetic tests on pull requests targeting main and main-branch pushes, cancels superseded runs on the same PR/ref, and includes the existing offline package/cold-consumer checks. No model calls, database, external credentials, container or automatic publishing workflow; publication requires independent release approval and registry readback.
 
 使用已资格验证的 Linux + Node.js 24.24.0 一档即可；不需额外 npm pack、安装第三方依赖或付费服务。实际平台与个人数据安全资格保持独立。
