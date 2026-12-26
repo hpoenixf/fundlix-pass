@@ -6,6 +6,7 @@ import { syntheticPassOptions } from '../synthetic.mjs';
 import packageJson from '../../package.json' with { type: 'json' };
 
 const VERSION = '2025-11-25';
+const SUPPORTED_VERSIONS = new Set([VERSION, '2025-06-18']);
 const MAX_FRAME_BYTES = 16 * 1024;
 const MAX_FRAMES = 128;
 const MAX_CALLS = 32;
@@ -99,11 +100,12 @@ function session(read) {
         (own(params, '_meta') && !object(params._meta))
       )
         return error(id, -32602, 'Invalid params');
-      // Advertise the one supported protocol even if a client suggests another.
-      // A client that cannot use it should disconnect rather than initialize.
+      // The same bounded stdio tools subset is supported in these two
+      // protocol versions. Negotiate the requested known version; otherwise
+      // offer the newest supported one without enabling extra capabilities.
       state = 'waiting';
       return result(id, {
-        protocolVersion: VERSION,
+        protocolVersion: SUPPORTED_VERSIONS.has(params.protocolVersion) ? params.protocolVersion : VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: { name: 'fundlix-pass', version: packageJson.version }
       });

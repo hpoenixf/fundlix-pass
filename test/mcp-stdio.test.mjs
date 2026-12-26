@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createInterface } from 'node:readline';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { sha256 } from '../src/core/codec.mjs';
 import { owner, member, other, memory, newRequest, read, workspace } from './fixtures.mjs';
@@ -235,11 +235,11 @@ test('invalid UTF-8, malformed and oversized frames, request IDs and connection 
   assert.equal(frames.at(-1).error.code, -32000);
 });
 
-test(
-  'live local stdio process cold-reads a changed revision then refuses a tombstone, never a cached old answer',
+for (const protocolVersion of ['2025-06-18', '2025-11-25']) test(
+  'strict ' + protocolVersion + ' client reads current scoped revision then refuses a tombstone',
   { timeout: 10000 },
   async (t) => {
-    const { dir, id } = vault(t);
+    const { dir, id, otherId } = vault(t);
     const child = spawn(process.execPath, [mcpSource, ...mcpArgs(dir, id)], {
       stdio: ['pipe', 'pipe', 'pipe']
     });
@@ -255,9 +255,25 @@ test(
       assert.equal(next.done, false);
       return JSON.parse(next.value);
     }
-    child.stdin.write(lines(init(), initialized, call(2)));
-    assert.equal((await receive()).result.protocolVersion, '2025-11-25');
-    const first = (await receive()).result.structuredContent;
+    // A client supporting only this version must disconnect if the
+    // negotiation response differs. Do not send initialized until matched.
+    child.stdin.write(lines(init(1, protocolVersion)));
+    const negotiated = await receive();
+    assert.equal(negotiated.result.protocolVersion, protocolVersion);
+    child.stdin.write(lines(initialized, rpc('list', 'tools/list'), call(2),
+      call('foreign', { memberId: other, recordId: otherId })));
+    const list = await receive();
+    assert.equal(list.result.tools.length, 1);
+    assert.equal(list.result.tools[0].name, 'read_context');
+    const firstRead = await receive();
+    const first = firstRead.result.structuredContent;
+    assert.equal(first.recordId, id);
+    assert.deepEqual(JSON.parse(firstRead.result.content[0].text), first);
+    assert.doesNotMatch(JSON.stringify(firstRead), /river tea|fixture-member-other/u);
+    const rejected = await receive();
+    assert.equal(rejected.result.isError, true);
+    assert.equal(rejected.result.content[0].text, 'PASS_SCOPE_DENIED');
+    assert.equal(rejected.result.structuredContent, undefined);
     const updated = cli(dir, 'update', {
       operationId: 'update-synthetic',
       expectedGeneration: 2,
@@ -286,6 +302,66 @@ test(
     assert.equal(gone.result.content[0].text, 'PASS_SCOPE_DENIED');
     assert.equal(gone.result.structuredContent, undefined);
     assert.deepEqual(snapshot(dir), afterDelete);
+    child.stdin.end();
+    const [status] = await closed;
+    assert.equal(status, 0, stderr);
+    assert.equal(stderr, '');
+  }
+);
+
+for (const protocolVersion of ['2025-06-18', '2025-11-25']) test(
+  'strict ' + protocolVersion + ' client refuses replacement even when the new vault has the same record ID',
+  { timeout: 10000 },
+  async (t) => {
+    const { dir, id } = vault(t);
+    const bundle = cli(dir, 'export', { members: [member], recordIds: [id] });
+    const child = spawn(process.execPath, [mcpSource, ...mcpArgs(dir, id)], {
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    const closed = once(child, 'close');
+    t.after(() => { if (child.exitCode === null) child.kill(); });
+    let stderr = '';
+    child.stderr.on('data', b => (stderr += b));
+    const reader = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+    async function receive() {
+      const next = await reader.next();
+      assert.equal(next.done, false);
+      return JSON.parse(next.value);
+    }
+    child.stdin.write(lines(init(1, protocolVersion)));
+    assert.equal((await receive()).result.protocolVersion, protocolVersion);
+    child.stdin.write(lines(initialized, call(2)));
+    const original = (await receive()).result.structuredContent;
+    assert.equal(original.value.text, 'fixture: prefers dewdrop tea');
+
+    // Replace the path with an independently initialized synthetic vault,
+    // then import/update the identical ordinary ID. A path-only reader would
+    // disclose the replacement; the original directory binding must refuse.
+    const displaced = dir + '-old';
+    renameSync(dir, displaced);
+    cli(dir, 'init', { members: [member, other] });
+    const preview = cli(dir, 'preview-import', bundle);
+    cli(dir, 'commit-import', {
+      bundle, operationId: 'replacement-import', expectedGeneration: preview.expectedGeneration,
+      previewSha256: preview.sha256
+    });
+    const revised = cli(dir, 'update', {
+      operationId: 'replacement-update', expectedGeneration: 1, recordId: id,
+      expectedSha256: original.sha256, input: memory('fixture: replacement text')
+    });
+    const replacement = cli(dir, 'read', read(id));
+    assert.equal(replacement.sha256, revised.changes[0].sha256);
+    assert.equal(replacement.recordId, original.recordId);
+    assert.equal(replacement.value.text, 'fixture: replacement text');
+    const oldBytes = snapshot(displaced), newBytes = snapshot(dir);
+    child.stdin.write(lines(call(3)));
+    const refusal = await receive();
+    assert.equal(refusal.result.isError, true);
+    assert.equal(refusal.result.content[0].text, 'PASS_UNSAFE_STORAGE');
+    assert.equal(refusal.result.structuredContent, undefined);
+    assert.doesNotMatch(JSON.stringify(refusal), /replacement text|dewdrop tea/u);
+    assert.deepEqual(snapshot(displaced), oldBytes);
+    assert.deepEqual(snapshot(dir), newBytes);
     child.stdin.end();
     const [status] = await closed;
     assert.equal(status, 0, stderr);
