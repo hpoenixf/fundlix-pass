@@ -1,0 +1,59 @@
+[
+  {
+    "conversation_id": "fixture-conversation-tea",
+    "current_node": "fixture-message-reply",
+    "mapping": {
+      "fixture-message-reply": {
+        "id": "fixture-message-reply",
+        "parent": "fixture-message-first",
+        "children": [],
+        "message": {
+          "id": "fixture-message-reply",
+          "author": {"role": "assistant"},
+          "create_time": null,
+          "content": {"content_type": "text", "parts": ["fixture: You prefer dewdrop tea."]}
+        }
+      },
+      "client-created-root": {
+        "id": "client-created-root",
+        "parent": null,
+        "children": ["fixture-message-first"],
+        "message": null
+      },
+      "fixture-message-first": {
+        "id": "fixture-message-first",
+        "parent": "client-created-root",
+        "children": ["fixture-message-reply"],
+        "message": {
+          "id": "fixture-message-first",
+          "author": {"role": "user"},
+          "create_time": 1769818500.123,
+          "content": {"content_type": "text", "parts": ["fixture: I now prefer dewdrop tea."]}
+        }
+      }
+    }
+  },
+  {
+    "conversation_id": "fixture-conversation-garden",
+    "current_node": "fixture-message-garden",
+    "mapping": {
+      "client-created-root": {
+        "id": "client-created-root",
+        "parent": null,
+        "children": ["fixture-message-garden"],
+        "message": null
+      },
+      "fixture-message-garden": {
+        "id": "fixture-message-garden",
+        "parent": "client-created-root",
+        "children": [],
+        "message": {
+          "id": "fixture-message-garden",
+          "author": {"role": "user"},
+          "create_time": 1769818500,
+          "content": {"content_type": "text", "parts": ["fixture: An unrelated imaginary garden."]}
+        }
+      }
+    }
+  }
+]
