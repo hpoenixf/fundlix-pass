@@ -171,3 +171,36 @@ export function prepareFinancialDocumentCreate(scope, document, extraction, curr
   const input = proposals.find((proposal) => proposal.row.candidateId === approval.candidateId).input;
   return structuredClone({ expectedGeneration: preview.expectedGeneration, input });
 }
+
+// Plain-data projection for an owner-selected current record, not a portable
+// record, historical read, public link or transfer permission.
+export function selectFinancialSummary(pass, scope, approval) {
+  const binding = checkedScope(scope);
+  exact(approval, ['recordId', 'memberId', 'expectedSha256', 'fields'], 'PASS_SELECTION_REQUIRED');
+  requireThat(binding.members.includes(approval.memberId), 'PASS_SCOPE_DENIED');
+  const state = pass.verify();
+  requireThat(state.mode === MODE && state.ownerId === binding.ownerId, 'PASS_SCOPE_DENIED');
+  const fields = approval.fields;
+  requireThat(hash(approval.expectedSha256) && array(fields, 5, 1) &&
+    [...fields].every((f) => typeof f === 'string') && new Set(fields).size === fields.length,
+    'PASS_SELECTION_REQUIRED');
+  const record = pass.read({ recordId: approval.recordId, memberId: approval.memberId, revision: null });
+  requireThat(record.status === 'active' && record.sha256 === approval.expectedSha256,
+    'PASS_RECORD_CONFLICT');
+  requireThat(['ledger', 'policy'].includes(record.kind), 'PASS_SELECTION_REQUIRED');
+  const v = record.value;
+  const project = record.kind === 'ledger' ? {
+    entryType: () => v.entryType,
+    amount: () => ({ minor: v.amountMinor, currency: v.currency }),
+    occurredOn: () => v.occurredOn
+  } : {
+    policyType: () => v.policyType,
+    coverage: () => ({ minor: v.coverageMinor, currency: v.currency }),
+    premium: () => ({ minor: v.premiumMinor, currency: v.currency, frequency: v.frequency }),
+    coveragePeriod: () => ({ from: v.coverageFrom, through: v.coverageThrough }),
+    renewalOn: () => v.renewalOn
+  };
+  requireThat(fields.every((f) => Object.hasOwn(project, f)), 'PASS_SELECTION_REQUIRED');
+  return { mode: MODE, kind: record.kind,
+    fields: Object.fromEntries(fields.map((f) => [f, project[f]()])) };
+}
