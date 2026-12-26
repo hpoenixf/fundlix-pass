@@ -43,11 +43,12 @@ const header = ({ ownerId, keyId, nonce }) => ({
 
 export function seal(state, binding) {
   const plaintext = Buffer.from(canonical(state), 'utf8');
-  requireThat(plaintext.length <= MAX_STATE_BYTES, 'PASS_LIMIT');
-  const nonce = randomBytes(12).toString('base64');
-  const aad = header({ ...binding, nonce });
-  const secret = key(binding);
+  let secret;
   try {
+    requireThat(plaintext.length <= MAX_STATE_BYTES, 'PASS_LIMIT');
+    const nonce = randomBytes(12).toString('base64');
+    const aad = header({ ...binding, nonce });
+    secret = key(binding);
     const cipher = createCipheriv('aes-256-gcm', secret, decode(nonce, 12));
     cipher.setAAD(Buffer.from(canonical(aad)));
     const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
@@ -59,7 +60,8 @@ export function seal(state, binding) {
       }) + '\n'
     );
   } finally {
-    secret.fill(0);
+    // A denied key or invalid size is also an exit with plaintext allocated.
+    secret?.fill(0);
     plaintext.fill(0);
   }
 }
@@ -85,12 +87,16 @@ export function unseal(bytes, binding) {
   const nonce = decode(payload.nonce, 12),
     tag = decode(payload.tag, 16);
   const secret = key(binding);
-  let plaintext;
+  let updated, finalized, plaintext;
   try {
     const decipher = createDecipheriv('aes-256-gcm', secret, nonce);
     decipher.setAAD(Buffer.from(canonical(header(payload))));
     decipher.setAuthTag(tag);
-    plaintext = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+    // update() can allocate unauthenticated plaintext before final() verifies
+    // the tag. Retain each result independently so a failed final is cleaned.
+    updated = decipher.update(ciphertext);
+    finalized = decipher.final();
+    plaintext = Buffer.concat([updated, finalized]);
     const result = parseJson(plaintext, MAX_STATE_BYTES, 'PASS_INTEGRITY');
     requireThat(Buffer.from(canonical(result)).equals(plaintext), 'PASS_INTEGRITY');
     return result;
@@ -98,6 +104,8 @@ export function unseal(bytes, binding) {
     fail('PASS_INTEGRITY');
   } finally {
     secret.fill(0);
+    updated?.fill(0);
+    finalized?.fill(0);
     plaintext?.fill(0);
   }
 }
