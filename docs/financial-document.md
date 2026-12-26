@@ -55,3 +55,13 @@ Ledger selections: `entryType`, `amount`, `occurredOn`. Policy selections:
 Money always includes currency and the exact minor-unit string, and premiums
 include billing frequency. There is no default selection. Use ordinary
 selected-record export only when full-fidelity transfer is actually intended.
+
+
+The same read-only projection is available as the local command
+`fundlix-pass --synthetic --vault DIR --owner fixture-owner-ID financial-summary`.
+Supply a single JSON object on stdin with `members`, `recordId`, `memberId`,
+`expectedSha256`, and `fields`. The ID and digest come from an owner-reviewed
+current `read` result; fields are chosen explicitly. Output is only the
+selected JSON summary, never a write receipt or a transport. The command
+uses the same SDK validation and synthetic demonstration key as the other
+local commands.
