@@ -8,7 +8,7 @@
 
 Fundlix Pass is an independent, local-first Personal Data Passport. Memories, household financial records and insurance records belong to their owner, not a particular model or Agent. Passwords and credentials are a separate, privileged security domain.
 
-**Current status / 当前状态:** Experimental, synthetic-only P0 candidate / 实验版本，仅合成数据。 The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only, synthetic conversation extraction preview and a one-record local stdio MCP adapter. MIT-licensed source; the npm candidate remains private and unpublished. No production vault, real personal-data mode, remote sync backend or Agent integration yet.
+**Current status / 当前状态:** Experimental, synthetic-only P0 candidate / 实验版本，仅合成数据。 The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only synthetic conversation extraction preview, a one-record local stdio MCP adapter, and explicitly selected synthetic memory briefings for manual cross-Agent handoff. MIT-licensed source; the npm candidate remains private and unpublished. No production vault, real personal-data mode, remote sync backend or Agent integration yet.
 
 [Developer docs](https://fundlix.net/developers/pass/) · [开发者文档](https://fundlix.net/zh-CN/developers/pass/)
 
@@ -40,7 +40,7 @@ After the first creation, `verify` reports one active record, one version and on
 1. **Security and storage / 安全与存储:** a standard authenticated-encryption envelope, an injected key-provider interface and immutable local generations. Owner binding, durable compare-and-swap and receipt readback are explicit. Real key management, identity, rotation, retention and incident recovery remain separate qualifications.
 2. **Domain records / 领域记录:** typed ordinary memories, ledger events and insurance policies. Preserve provenance, member, revision, amounts and dates. Credentials and passwords are not ordinary memories or a supported record kind.
 3. **Data service / 数据服务:** validated create, read, list, update, tombstone, selected export, preview and atomic import with conflicts. A durable receipt exists only after the original local commit is verified. Sync is an explicit file exchange, not a background service.
-4. **Host interfaces / 接入层:** the current zero-dependency SDK, CLI and explicitly selected read-only stdio MCP share the exact service in one private npm package candidate. Future owner-approved text/JSON outputs, additional MCP tools, optional GUI, OCR and Agent integration are separate adapters, not alternative storage owners.
+4. **Host interfaces / 接入层:** the current zero-dependency SDK, CLI and explicitly selected read-only stdio MCP share the exact service in one private npm package candidate. The same service can produce a bounded, read-only JSON/Markdown startup briefing from selected current synthetic memories. Additional MCP tools, optional GUI, OCR and Agent integration are separate adapters, not alternative storage owners.
 
 Keep the project independently usable without Fundlix Agent, OpenBao, a model API, cloud account or remote database. Use a public, documented, versioned portable record contract; do not claim compatibility or external-service availability without verification.
 
@@ -48,7 +48,7 @@ Keep the project independently usable without Fundlix Agent, OpenBao, a model AP
 
 - [#1 P0](https://github.com/hpoenixf/fundlix-pass/issues/1): ordinary locally stored records, explicit export/import and receipt foundations (this candidate is synthetic-only).
 - [#2](https://github.com/hpoenixf/fundlix-pass/issues/2): memory/conversation import; normalized archive and candidate preview are independently reviewable, durable confirmation and Agent recall are not implemented.
-- [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect; one-record local read-only stdio MCP and offline package qualification only, no vendor integration.
+- [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect; one-record local read-only stdio MCP, offline package qualification and a [manual synthetic startup briefing](docs/records-and-sync.md#manual-cross-agent-startup-briefing); no vendor integration or automatic sync.
 - [#4](https://github.com/hpoenixf/fundlix-pass/issues/4): owner-reviewed document/OCR extraction.
 - [#5](https://github.com/hpoenixf/fundlix-pass/issues/5): lightweight knowledge collection.
 
