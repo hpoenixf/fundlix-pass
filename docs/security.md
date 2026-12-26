@@ -29,3 +29,26 @@ Export is an explicit selection of ordinary records, including selected historic
 5. Remote sync, MCP and document extraction must remain separate authorized adapters, with explicit transport protections, validated provenance and no hidden background dispatch.
 
 The current code and tests deliberately support only invented fixture data.
+
+### Externally controlled fixture key availability
+
+The injected key provider is called for each encrypted read and seal; an
+already-open SDK handle does not keep a permanent decrypted vault or a cached
+key as authority. A host can withhold its externally controlled fixture key
+(for example, have its provider return null while locked), and future read,
+receipt, export, write and archive operations fail closed. Restoring the exact
+original key to the provider re-enables these operations; a wrong key does
+not. No new key file, implicit public-demo fallback, rotation or deletion is
+performed. The caller remains responsible for authenticating and controlling
+the key source. This is a provider-availability contract, not a Pass
+authentication or operating-system keychain service.
+
+Tests exercise an existing open handle and archive before and after provider
+denial, verify no new generations or changed archive bytes, and independently
+restore encrypted copies with the explicitly supplied original fixture key.
+Local sealing's best-effort temporary plaintext wipe also executes if the key
+provider denies access; a decrypt chunk allocated before GCM authentication
+finishes is wiped if the tag is rejected. No unauthenticated content is returned. These checks do not erase copies previously read by a
+caller, revoke a key held by another process, or make backed-up ciphertext
+unreadable to somebody who still has that key. Real keys, OS-backed unlocking,
+recovery and grant revocation remain separate security qualification work.
