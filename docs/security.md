@@ -46,6 +46,14 @@ authentication or operating-system keychain service.
 Tests exercise an existing open handle and archive before and after provider
 denial, verify no new generations or changed archive bytes, and independently
 restore encrypted copies with the explicitly supplied original fixture key.
+An append also rechecks the exact preceding sealed generation under the same
+temporary key used to seal the next one. If the provider becomes unavailable or
+accidentally returns another valid-length key under the same key ID, the
+append fails before publication; it cannot leave the history unreadable under
+the original key. This check does not implement key rotation. A provider
+denial during independent readback after publication is still an unknown
+outcome, recoverable with the original key and operation ID.
+
 Local sealing's best-effort temporary plaintext wipe also executes if the key
 provider denies access; a decrypt chunk allocated before GCM authentication
 finishes is wiped if the tag is rejected. No unauthenticated content is returned. These checks do not erase copies previously read by a
