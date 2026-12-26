@@ -3,6 +3,7 @@ import { canonical, exact, parseJson, publicCode, requireThat } from './core/cod
 import { initPass, openPass } from './service/pass.mjs';
 import { syntheticPassOptions } from './synthetic.mjs';
 import {
+  normalizeTaggedConversation,
   prepareConversationExtraction,
   previewConversationExtraction
 } from './import/conversation.mjs';
@@ -11,7 +12,7 @@ const MAX_INPUT = 1024 * 1024;
 const HELP = `Fundlix Pass (synthetic candidate only)
 Usage: fundlix-pass --synthetic --vault NEW_OR_EXISTING_DIR --owner fixture-owner-ID COMMAND
 Commands: init create read list update delete export preview-import commit-import receipt verify
-Read-only conversation commands: prepare-extraction preview-extraction
+Read-only conversation commands: normalize-conversation prepare-extraction preview-extraction
 Explicit synthetic memory selection commit: commit-extraction
 Explicit selected extraction rollback: rollback-extraction
 Explicit local self-report confirmation: review-memory
@@ -44,6 +45,7 @@ const commands = new Set([
   'commit-import',
   'receipt',
   'verify',
+  'normalize-conversation',
   'prepare-extraction',
   'preview-extraction',
   'commit-extraction',
@@ -75,7 +77,16 @@ try {
       if (command === 'verify') result = pass.verify();
       else {
         const value = await input();
-        if (command === 'prepare-extraction' || command === 'preview-extraction') {
+        if (command === 'normalize-conversation') {
+          exact(value, ['members', 'sourceId', 'archiveId', 'transcript'], 'PASS_CONVERSATION_INVALID');
+          const { members, ...tagged } = value;
+          // Validate the explicit owner-bound member selection using the
+          // existing read method; do not store any part of the transcript.
+          pass.list({ members, kind: 'memory', includeDeleted: false });
+          result = normalizeTaggedConversation(
+            { mode: options.mode, ownerId: options.ownerId, members }, tagged
+          );
+        } else if (command === 'prepare-extraction' || command === 'preview-extraction') {
           exact(
             value,
             [
