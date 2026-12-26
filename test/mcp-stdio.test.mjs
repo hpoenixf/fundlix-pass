@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { sha256 } from '../src/core/codec.mjs';
+import { retainVerifiedPackage } from '../scripts/npm-release.mjs';
 import { owner, member, other, memory, newRequest, read, workspace } from './fixtures.mjs';
 
 const cliSource = resolve('src/cli.mjs');
@@ -435,7 +436,11 @@ test(
     const actual = JSON.parse(npm(packArgs, process.cwd()))[0];
     assert.deepEqual(actual.files.map((x) => x.path).sort(), expected);
     assert.equal(actual.filename, 'fundlix-pass-' + packageManifest.version + '.tgz');
-    const tarball = join(packs, actual.filename);
+    const localTarball = join(packs, actual.filename);
+    const tarball = process.env.FUNDLIX_PUBLIC_TARBALL ?? localTarball;
+    // A public consumer installs the downloaded registry artifact, not a
+    // locally repacked substitute. Both must be byte-identical.
+    assert.deepEqual(readFileSync(tarball), readFileSync(localTarball));
     const tar = spawnSync('tar', ['-tzf', tarball], { encoding: 'utf8', timeout: 10000 });
     assert.equal(tar.status, 0, tar.stderr);
     assert.deepEqual(
@@ -534,5 +539,6 @@ test(
     assert.equal(actualCli.status, 0, actualCli.stderr);
     assert.deepEqual(JSON.parse(actualCli.stdout), viaCli);
     assert.deepEqual(snapshot(dir), before);
+    retainVerifiedPackage(actual,tarball,packageManifest);
   }
 );
