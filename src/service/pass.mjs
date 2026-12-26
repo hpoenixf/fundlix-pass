@@ -284,6 +284,19 @@ function selectedExtractionRows(preview, ids) {
   return ids.map((id) => candidates.get(id));
 }
 
+// Independent vaults can allocate different record IDs for one exact
+// evidence-bound memory. This is a narrow identity collision, not semantic
+// similarity. Unproven text matching and other member/category/source scopes
+// are not aliases.
+function memorySourceIdentity(record) {
+  if (record.kind !== 'memory' || record.status !== 'active' ||
+      record.provenance.evidenceSha256 === null) return null;
+  return digest([
+    record.memberId, record.value.category, record.value.text,
+    record.provenance.source, record.provenance.evidenceSha256
+  ]);
+}
+
 function planImport(bundle, state) {
   checkedBundle(bundle, state);
   const original = byId(state.records);
@@ -305,6 +318,24 @@ function planImport(bundle, state) {
             : 'already-current';
     rows.push({ recordId, status, localRevision: local.length, incomingRevision: versions.length });
     if (!conflict) additions.push(...versions.slice(local.length));
+  }
+  // Historical active revisions matter even after a correction or tombstone.
+  // Otherwise a second independently allocated ID could resurrect the exact
+  // old evidence/text. Include this batch's prospective versions as well.
+  const sourceIds = new Map();
+  for (const record of [...state.records, ...additions]) {
+    const identity = memorySourceIdentity(record);
+    if (identity === null) continue;
+    if (!sourceIds.has(identity)) sourceIds.set(identity, new Set());
+    sourceIds.get(identity).add(record.recordId);
+  }
+  for (const row of rows) {
+    if (row.status !== 'new') continue;
+    const identity = memorySourceIdentity(incoming.get(row.recordId).at(-1));
+    // Only introducing a new active ID is fenced here. Same-ID chains use
+    // their original prefix/conflict semantics; no automatic dedup/overwrite.
+    if (identity !== null && (sourceIds.get(identity)?.size ?? 0) > 1)
+      row.status = 'conflict';
   }
   const eligible =
     !rows.some((r) => r.status === 'conflict') &&
