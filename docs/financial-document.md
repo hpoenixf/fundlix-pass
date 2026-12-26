@@ -1,0 +1,41 @@
+# Synthetic financial-document review
+
+This SDK adapter is a first, deliberately small slice of [#4](https://github.com/hpoenixf/fundlix-pass/issues/4). It accepts invented page transcripts and a separately supplied extraction candidate, then prepares **one** ordinary ledger or policy record for explicit review. It does not upload, open, OCR, store or authenticate any real PDF. It does not infer investment performance, recommend products, expose raw documents to an Agent, or change key management. The original document archive and additional financial record types remain unimplemented. Never use real statements or policies.
+
+## Source and candidate
+
+An object with exact schema `fundlix-pass-fixture-document@1` contains `mode:"synthetic"`, the selected fixture `ownerId`, `sourceType` (`investment-statement` or `insurance-policy`), `asOf` (calendar date), `pages` and `contentSha256`. Pages have contiguous 1-based `page` values and nonempty lines of existing valid fixture text; eight pages, 32 lines per page at most. The digest is the existing canonical JSON digest of the pages, **not a raw PDF hash or authentication of the issuer**. The source transcript is supplied locally by the caller and not stored by this adapter.
+
+The separate `fundlix-pass-financial-extraction@1` object contains the matching `contentSha256` and at most 32 rows, each exactly `{candidateId, memberId, type, page, line, certainty, value}`. Candidate IDs are fixture-only. `page` and `line` select a real supplied line and cannot repeat. The supplied extraction is untrusted even when `certainty:"stated"`.
+
+- `contribution`, `interest`, `fee`: explicitly extracted `{currency,amountMinor,occurredOn}`. The adapter maps these to the existing ledger's principal, interest and expense entries, deriving period from the given date. Units are canonical minor-unit strings; no implicit float, currency conversion or return computation.
+- `policy`: explicit `{policyType,currency,coverageMinor,premiumMinor,frequency,coverageFrom,coverageThrough,renewalOn}`. The existing validator rejects incompatible dates and amounts. The adapter binds the policy's `documentSha256` to the verified **fixture page** digest. Nullable coverage/renewal dates remain null, not fabricated terms.
+- `holding-snapshot`, `transaction`, `valuation`, `withdrawal`: unsupported in this narrow adapter, with null value and a visible unsupported status. They are not relabelled as cashflows or guessed to be holdings/returns. `certainty:"uncertain"` or `"missing"` also requires null value: obtain clearer source evidence instead of filling an amount with zero.
+
+## Review, one record at a time
+
+Use the same selected synthetic owner/member scope for the original Pass service and the adapter. The SDK subpath is available in the existing private npm candidate; from a source checkout the same module is `src/import/financial-document.mjs`. No public npm publication is claimed.
+
+```js
+import {
+  readFinancialDocumentState, previewFinancialDocument, prepareFinancialDocumentCreate
+} from '@fundlix/pass/financial-document'
+
+// pass is the existing openPass(options) SDK handle; scope is { mode, ownerId, members }.
+const snapshot = readFinancialDocumentState(pass, scope)
+const preview = previewFinancialDocument(scope, document, extraction, snapshot)
+// Owner inspects the numbers and the supplied source at its original page and line.
+// Only explicitly select a review-required candidate from that exact preview.
+const prepared = prepareFinancialDocumentCreate(scope, document, extraction,
+  readFinancialDocumentState(pass, scope),
+  { previewSha256: preview.sha256, candidateId: 'fixture-candidate-contribution' })
+const receipt = pass.create({ operationId: 'confirm-contribution', ...prepared })
+```
+
+The snapshot reads selected existing ledger/policy IDs and their complete original versions using the same SDK, including deleted records, and rejects an observed intervening generation. The preview's digest binds the generation, selected scope, verified page digest, candidate evidence and comparisons. If any generation or preview changes, review again; do not automatically retry an unknown commit.
+
+A stable evidence digest binds the original page line to its document and fixture owner, not to the extracted amount or claimed member. It is stored in the existing provenance field. The existing record SHA separately binds the confirmed value. The preview includes the anchor and line digest but never the source line text. Exact matching current records are `already-current`; different interpretations of a known anchor are `source-conflict`; deleted sources are not resurrected. Known equal typed values on different source anchors or within the same extraction are `comparison-required`, because an overlapping statement and a separate identical transaction cannot be distinguished automatically. An unresolved case produces no create request; no override, update or batch write is introduced.
+
+Confirmation recomputes the preview, accepts only one `review-required` candidate and returns the original create input and expected generation. It does not write itself or grant authorization. The existing Pass service retains the actual generation-CAS and operation receipt, including exact request replay and read-only receipt recovery. An ordinary explicit selected JSON export of the resulting records preserves the source digest, values and revision chain; raw pages, key material and unselected records are absent. Such exports are synthetic owner-selected data, not automatically safe to share.
+
+The [financial document tests](../test/financial-document.test.mjs) exercise a fully invented statement and policy, repeat and changed extractions, edits/tombstones, wrong owner/member, source and unit refusals, stale-confirmation rejection, durable readback and separate-vault round trip. No OCR provider, network, server, model or real financial record is used.

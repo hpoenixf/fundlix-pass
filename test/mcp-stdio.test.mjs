@@ -337,11 +337,13 @@ test(
       'docs/records-and-sync.md',
       'docs/security.md',
       'docs/conversation-import.md',
+      'docs/financial-document.md',
       'docs/mcp-stdio.md',
       'src/cli.mjs',
       'src/core/codec.mjs',
       'src/domain/records.mjs',
       'src/import/conversation.mjs',
+      'src/import/financial-document.mjs',
       'src/mcp/stdio.mjs',
       'src/security/sealed.mjs',
       'src/service/pass.mjs',
@@ -386,8 +388,26 @@ test(
     import { syntheticPassOptions } from '@fundlix/pass/synthetic';
     import { prepareConversationExtraction } from '@fundlix/pass/conversation-import';
     if(typeof prepareConversationExtraction !== 'function') throw new Error('missing public export');
+    import { readFinancialDocumentState, previewFinancialDocument, prepareFinancialDocumentCreate } from '@fundlix/pass/financial-document';
+    import { createHash } from 'node:crypto';
     const [directory,ownerId,memberId,recordId] = process.argv.slice(1);
-    const value = openPass(syntheticPassOptions(directory,ownerId)).read({memberId,recordId,revision:null});
+    const pass = openPass(syntheticPassOptions(directory,ownerId));
+    const scope = { mode:'synthetic', ownerId, members:[memberId] };
+    const pages = [{lines:['fixture: cash contribution'],page:1}];
+    const contentSha256 = createHash('sha256').update(JSON.stringify(pages)).digest('hex');
+    const document = { schemaVersion:'fundlix-pass-fixture-document@1', mode:'synthetic',
+      ownerId, sourceType:'investment-statement', asOf:'2026-01-31', pages, contentSha256 };
+    const candidateId = 'fixture-candidate-contribution';
+    const extraction = { schemaVersion:'fundlix-pass-financial-extraction@1', contentSha256, rows:[{
+      candidateId, memberId, page:1, line:1, certainty:'stated', type:'contribution',
+      value:{currency:'CNY',amountMinor:'100',occurredOn:'2026-01-01'}
+    }] };
+    const current = readFinancialDocumentState(pass,scope);
+    const preview = previewFinancialDocument(scope,document,extraction,current);
+    const prepared = prepareFinancialDocumentCreate(scope,document,extraction,current,{candidateId,previewSha256:preview.sha256});
+    if (preview.rows[0].status !== 'review-required' || prepared.input.value.entryType !== 'principal')
+      throw new Error('incorrect installed financial preview');
+    const value = pass.read({memberId,recordId,revision:null});
     process.stdout.write(JSON.stringify(value));
   `;
     const sdk = spawnSync(
