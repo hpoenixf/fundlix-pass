@@ -13,6 +13,7 @@ const PACKET = 'fundlix-pass-extraction-packet@1';
 const PROPOSALS = 'fundlix-pass-extraction-proposals@1';
 const PREVIEW = 'fundlix-pass-extraction-preview@1';
 const MESSAGE_LIMIT = 64;
+const TAGGED_BYTES_LIMIT = 64 * 1024;
 const PROPOSAL_LIMIT = 16;
 const ROLES = ['user', 'assistant', 'system', 'tool', 'third-party', 'unknown'];
 const CATEGORIES = ['fact', 'preference'];
@@ -87,6 +88,49 @@ function checkedArchive(archive, scope) {
     seen.add(m.messageId);
   }
   return seen;
+}
+
+// A deliberately small, local, tagged Markdown authoring format for the same
+// normalized synthetic archive. No vendor export inference, role elevation,
+// generated identities, date conversion, file/URL access or implicit selection.
+export function normalizeTaggedConversation(scope, input) {
+  const binding = checkedScope(scope);
+  exact(input, ['sourceId', 'archiveId', 'transcript'], INVALID);
+  requireThat(
+    typeof input.transcript === 'string' &&
+      input.transcript.isWellFormed() &&
+      Buffer.byteLength(input.transcript) <= TAGGED_BYTES_LIMIT,
+    INVALID
+  );
+  // Allow LF/CRLF and an optional terminating newline. Blank line separators
+  // and metadata are syntactic; do not otherwise trim or alter message text.
+  const normalized = input.transcript.replaceAll('\r\n', '\n');
+  const body = normalized.endsWith('\n') ? normalized.slice(0, -1) : normalized;
+  const blocks = body.split('\n\n');
+  requireThat(array(blocks, MESSAGE_LIMIT, 1), INVALID);
+  const messages = blocks.map((block) => {
+    const lines = block.split('\n');
+    requireThat(lines.length === 2, INVALID);
+    const header = /^### ([^ \r\t]+) ([^ \r\t]+) ([^ \r\t]+) ([^ \r\t]+)$/u.exec(lines[0]);
+    requireThat(header && header[0] === lines[0], INVALID);
+    const [, conversationId, messageId, role, timestamp] = header;
+    return {
+      conversationId, messageId, role,
+      sentAt: timestamp === 'null' ? null : timestamp,
+      text: lines[1]
+    };
+  });
+  const archive = {
+    schemaVersion: ARCHIVE,
+    mode: MODE,
+    ownerId: binding.ownerId,
+    source: { format: 'normalized-synthetic-export@1', sourceId: input.sourceId, archiveId: input.archiveId },
+    messages
+  };
+  // Exact original source/role/timestamp/ID/text validators remain the only
+  // admission rules. The returned caller-supplied data is not a write or grant.
+  checkedArchive(archive, binding);
+  return structuredClone(archive);
 }
 
 // The packet is a detached, explicit subset of an already supplied normalized
