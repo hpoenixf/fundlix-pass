@@ -13,6 +13,7 @@ Usage: fundlix-pass --synthetic --vault NEW_OR_EXISTING_DIR --owner fixture-owne
 Commands: init create read list update delete export preview-import commit-import receipt verify
 Read-only conversation commands: prepare-extraction preview-extraction
 Explicit synthetic memory selection commit: commit-extraction
+Explicit selected extraction rollback: rollback-extraction
 Read-only selected memory handoff: briefing (JSON or Markdown)
 Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
 Supply a single bounded JSON document on stdin for every command except verify.
@@ -45,6 +46,7 @@ const commands = new Set([
   'prepare-extraction',
   'preview-extraction',
   'commit-extraction',
+  'rollback-extraction',
   'briefing'
 ]);
 try {
@@ -110,6 +112,7 @@ try {
             export: pass.exportRecords,
             briefing: pass.startupBriefing,
             'commit-extraction': pass.commitExtraction,
+            'rollback-extraction': pass.rollbackExtraction,
             'preview-import': pass.previewImport,
             'commit-import': pass.commitImport,
             receipt: pass.receipt
