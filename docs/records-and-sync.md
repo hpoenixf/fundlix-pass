@@ -76,9 +76,25 @@ The selected export bundle is exactly `{schemaVersion:"fundlix-pass-export@1",mo
 
 1. Export selected IDs. Both vaults are explicitly the same synthetic owner namespace, with the required member scope.
 2. On the receiving vault preview the bundle. Validation checks all identities, schema versions, hashes, chain continuity, order, membership and type-specific fields before offering any write.
-3. For each ID: `new`, `advance` (known chain is a prefix), `already-current`, `older` (ignore older prefix), or `conflict` (different revision at a common point). The preview binds the exact bundle digest, generation and plan digest.
+3. For each ID: `new`, `advance` (known chain is a prefix), `already-current`, `older` (ignore older prefix), or `conflict` (different revision at a common point, or an independently allocated memory identity collision described below). The preview binds the exact bundle digest, generation and plan digest.
 4. Explicitly commit with the returned generation and preview digest, supplying a unique operation ID. Recompute on the original storage scope; a changed generation/preview or any conflicting branch blocks the whole import. There is no silent merge, auto-retry or partial application.
 5. Importing the same revisions with a new operation ID creates only a no-change audit receipt; it does not create another record version. Repeating the exact operation returns the same prior receipt without another generation.
+
+If two separate synthetic vaults both extract the same preference from the same
+original evidence, they may allocate distinct record IDs. A later sync must
+not silently create two copies. When an incoming **new active memory ID**
+matches another ID's exact member, category, text, source and non-null evidence
+digest, the existing preview marks it `conflict`. This checks existing history
+(including text corrected or later tombstoned elsewhere in the receiving vault)
+and the same proposed import batch. A no-evidence text match, different source
+evidence, different member/category, or same-ID ordinary advance/replay is not
+this identity conflict. This does not detect semantic duplicates.
+
+Inspect the two original identities and their scope/history before selecting a
+nonconflicting subset and previewing again. The entire conflicting bundle is
+refused; no record ID is remapped, no version is merged or deleted, and no
+receipt of a successful import is issued. A tombstone is not permission to
+resurrect that same original evidence through a new record ID.
 
 Full copies, multi-device transport, conflict-resolution UI and credential import are future work, not supported by this interface. The separately scoped briefing below is not a sync bundle. Do not move any real data into a synthetic vault.
 
