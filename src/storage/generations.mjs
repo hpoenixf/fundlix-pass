@@ -16,7 +16,7 @@ import {
 import { dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail, integer, publicCode, requireThat, sha256 } from '../core/codec.mjs';
-import { seal, unseal, MAX_SEALED_BYTES } from '../security/sealed.mjs';
+import { seal, sealContinuation, unseal, MAX_SEALED_BYTES } from '../security/sealed.mjs';
 
 export const MAX_GENERATION = 128;
 const numberName = (n) => 'generation-' + String(n).padStart(6, '0') + '.sealed';
@@ -284,7 +284,11 @@ export function generations(
       'PASS_GENERATION_CONFLICT'
     );
     validateState(state, original.state);
-    publish(directoryBinding, state.generation, seal(state, binding));
+    const predecessor = readPrivate(join(dir, numberName(original.state.generation)));
+    requireThat(sha256(predecessor) === original.fileSha256, 'PASS_INTEGRITY');
+    // Authenticate the same predecessor under the one key used to seal
+    // this append. A changed provider key must fail before publication.
+    publish(directoryBinding, state.generation, sealContinuation(state, binding, predecessor));
   }
   return Object.freeze({ read, append });
 }

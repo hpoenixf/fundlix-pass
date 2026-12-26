@@ -110,6 +110,20 @@ export function unseal(bytes, binding) {
   }
 }
 
+// An append must use the exact same key for the predecessor's authentication
+// and the new envelope. A provider can become unavailable or accidentally
+// return a different key between logical reads and the append.
+export function sealContinuation(state, binding, predecessorBytes) {
+  const secret = key(binding);
+  try {
+    const held = { ...binding, keyProvider: () => secret };
+    unseal(predecessorBytes, held);
+    return seal(state, held);
+  } finally {
+    secret.fill(0);
+  }
+}
+
 // Public, intentionally non-secret deterministic key for the CLI synthetic
 // fixture only. It provides no confidentiality for personal records.
 export function publicFixtureKeyProvider({ ownerId, keyId }) {
