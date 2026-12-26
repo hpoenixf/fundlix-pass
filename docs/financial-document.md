@@ -65,3 +65,19 @@ current `read` result; fields are chosen explicitly. Output is only the
 selected JSON summary, never a write receipt or a transport. The command
 uses the same SDK validation and synthetic demonstration key as the other
 local commands.
+
+### Scope of duplicate checks and source retention
+
+A review only compares records and revisions inside the explicitly selected member
+scope. In a household with multiple members, reviewing the same source line under
+two disjoint member selections can create two ordinary records. Use one complete,
+explicit owner-authorized financial review scope for a document shared across
+members; do not treat a narrow preview as an owner-wide duplicate guarantee.
+Do not broaden a member selection automatically.
+
+The adapter also does not archive the original bytes. The anchor digest identifies
+a supplied fixture page and line; it cannot recover the transcript, the document
+itself, or a page location without the original supplied context. The existing
+record export and selected summary do not substitute for an original-document
+archive. A future archive and owner-wide source identity check must preserve
+member isolation and bind confirmation to the existing write/receipt transaction.

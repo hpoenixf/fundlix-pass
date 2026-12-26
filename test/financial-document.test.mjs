@@ -223,3 +223,34 @@ test('a stale preview or generation cannot silently confirm; original create rec
   assert.deepEqual(vault.pass.receipt({ operationId: 'fresh-financial' }), result);
   assert.equal(vault.pass.verify().generation, 2);
 });
+
+test('narrow financial review does not expose another member’s records; explicit household review detects reused source', (t) => {
+  const vault = fixture(t), s = statement();
+  const originalScope = {...scope, members:[member]};
+  const originalPreview = inspect(vault.pass, s.doc, s.data, originalScope);
+  const original = prepareFinancialDocumentCreate(originalScope, s.doc, s.data,
+    readFinancialDocumentState(vault.pass, originalScope),
+    {previewSha256: originalPreview.sha256, candidateId: 'fixture-candidate-contribution'});
+  const receipt = vault.pass.create({operationId:'original-member-source',...original});
+  const id = receipt.changes[0].recordId;
+
+  const otherScope = {...scope, members:[other]};
+  const reassigned = extraction(s.doc,[{...s.data.rows[0],memberId:other}]);
+  const state = readFinancialDocumentState(vault.pass,otherScope);
+  assert.deepEqual(state.records,[]);
+  const narrow = previewFinancialDocument(otherScope,s.doc,reassigned,state);
+  assert.deepEqual(narrow.rows[0].comparisons,[]);
+  assert.equal(JSON.stringify(narrow).includes(id),false);
+
+  // Only the explicitly owner-authorized household scope can show details of
+  // the original source. No second write is permitted by that broader review.
+  const household = inspect(vault.pass,s.doc,reassigned,scope);
+  assert.equal(household.rows[0].status,'source-conflict');
+  assert.equal(household.rows[0].comparisons[0].recordId,id);
+  assert.throws(() => prepareFinancialDocumentCreate(scope,s.doc,reassigned,
+    readFinancialDocumentState(vault.pass,scope),
+    {previewSha256:household.sha256,candidateId:'fixture-candidate-contribution'}),
+    {code:'PASS_DOCUMENT_REVIEW_REQUIRED'});
+  assert.equal(vault.pass.verify().generation,1);
+  assert.equal(vault.pass.verify().active,1);
+});
