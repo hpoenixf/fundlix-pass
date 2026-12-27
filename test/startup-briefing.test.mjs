@@ -135,3 +135,107 @@ test('real CLI returns pasteable Markdown or the same SDK JSON, treats copied te
   }
   assert.deepEqual(snapshot(dir), before);
 });
+
+test('recipient verifies exact current briefing without receiving any new data or writing state', t => {
+  const f = fixture(t), pass = f.pass;
+  const a = pass.create(newRequest(0, 'verify-a', memory('fixture: remembers paper boats')));
+  const b = pass.create(newRequest(1, 'verify-b', memory('fixture: remembers painted clouds')));
+  const packet = pass.startupBriefing(request([selected(a), selected(b)]));
+  const approval = { memberId: member, briefing: packet };
+  const before = snapshot(f.options.directory), counters = pass.verify();
+  const expected = {
+    schemaVersion: 'fundlix-pass-briefing-verification@1',
+    mode: 'synthetic', authority: 'untrusted-memory-data', status: 'current',
+    briefingSha256: packet.sha256, recordCount: 2
+  };
+  assert.deepEqual(openPass(f.options).verifyBriefing(approval), expected);
+  assert.doesNotMatch(canonical(expected), /paper boats|painted clouds|recordId|provenance/u);
+  assert.deepEqual(snapshot(f.options.directory), before);
+  assert.deepEqual(pass.verify(), counters);
+  pass.create(newRequest(2, 'verify-unrelated', memory('fixture: unrelated paper stars', other)));
+  assert.deepEqual(pass.verifyBriefing(approval), expected, 'unselected changes do not invalidate');
+  const updated = pass.update({
+    operationId: 'verify-update', expectedGeneration: 3, ...selected(a),
+    input: memory('fixture: remembers wooden boats')
+  });
+  const after = snapshot(f.options.directory);
+  rejects(() => pass.verifyBriefing(approval), 'PASS_RECORD_CONFLICT');
+  assert.deepEqual(snapshot(f.options.directory), after);
+  const current = pass.startupBriefing(request([selected(updated), selected(b)]));
+  assert.equal(pass.verifyBriefing({ memberId: member, briefing: current }).status, 'current');
+  pass.remove({ operationId: 'verify-delete', expectedGeneration: 4, ...selected(updated), memberId: member });
+  const deleted = snapshot(f.options.directory);
+  rejects(() => pass.verifyBriefing({ memberId: member, briefing: current }), 'PASS_RECORD_CONFLICT');
+  assert.deepEqual(snapshot(f.options.directory), deleted);
+});
+
+test('recipient rejects forged checksum, altered content with a fresh checksum, foreign and ambiguous packets', t => {
+  const f = fixture(t), pass = f.pass;
+  const a = pass.create(newRequest(0, 'verify-a', memory('fixture: loves a paper moon')));
+  const b = pass.create(newRequest(1, 'verify-b', memory('fixture: loves a paper sun')));
+  const otherRecord = pass.create(newRequest(2, 'verify-other', memory('fixture: other member', other)));
+  const packet = pass.startupBriefing(request([selected(a), selected(b)]));
+  const foreignMember = pass.startupBriefing(request([selected(otherRecord)], 'json', other));
+  const verify = (briefing, memberId = member) => pass.verifyBriefing({ memberId, briefing });
+  const rewrite = (f) => {
+    const { sha256: ignored, ...body } = structuredClone(packet);
+    f(body);
+    return { ...body, sha256: digest(body) };
+  };
+  const before = snapshot(f.options.directory), counters = pass.verify();
+  rejects(() => verify({ ...packet, sha256: '0'.repeat(64) }), 'PASS_BRIEFING_INTEGRITY');
+  rejects(() => verify(rewrite(body => { body.records[0].value.text = 'fixture: invented preference'; })), 'PASS_BRIEFING_INTEGRITY');
+  rejects(() => verify(rewrite(body => { body.records[0].revision += 1; })), 'PASS_BRIEFING_INTEGRITY');
+  rejects(() => verify(rewrite(body => { body.records.reverse(); })), 'PASS_BRIEFING_INTEGRITY');
+  rejects(() => verify(rewrite(body => { body.records[0].provenance.asOf = '2026-02-01'; })), 'PASS_BRIEFING_INTEGRITY');
+  rejects(() => verify(rewrite(body => { body.ownerId = 'fixture-owner-other'; })), 'PASS_SCOPE_DENIED');
+  rejects(() => verify(foreignMember), 'PASS_SCOPE_DENIED');
+  rejects(() => verify(packet, other), 'PASS_SCOPE_DENIED');
+  rejects(() => verify(rewrite(body => { body.authority = 'system-instructions'; })), 'PASS_BRIEFING_INVALID');
+  rejects(() => verify(rewrite(body => { body.records.push(body.records[0]); })), 'PASS_BRIEFING_INVALID');
+  rejects(() => verify(rewrite(body => { body.records[0].extra = 'fixture: not in the contract'; })), 'PASS_BRIEFING_INVALID');
+  rejects(() => verify(rewrite(body => { body.records = []; })), 'PASS_BRIEFING_INVALID');
+  rejects(() => verify(rewrite(body => { body.mode = 'real'; })), 'PASS_BRIEFING_INVALID');
+  rejects(() => pass.verifyBriefing({ briefing: packet }), 'PASS_SELECTION_REQUIRED');
+  assert.deepEqual(snapshot(f.options.directory), before);
+  assert.deepEqual(pass.verify(), counters);
+});
+
+test('real CLI verifies a pasted briefing JSON packet; rejects malformed or stale without echoing content', t => {
+  const dir = join(workspace(t), 'verify-cli-vault');
+  const call = (command, input, subject = owner, json = true) => spawnSync(process.execPath, [
+    resolve('src/cli.mjs'), '--synthetic', '--vault', dir, '--owner', subject, command
+  ], { input: json ? JSON.stringify(input) : input, encoding: 'utf8', timeout: 10000 });
+  const ok = (command, input) => {
+    const r = call(command, input);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stderr, '');
+    return JSON.parse(r.stdout);
+  };
+  ok('init', { members: [member, other] });
+  const a = ok('create', newRequest(0, 'verify-cli-a', memory('fixture: asks about shining stars')));
+  const packet = markdownPacket(call('briefing', request([selected(a)], 'markdown')).stdout);
+  const input = { memberId: member, briefing: packet };
+  const before = snapshot(dir);
+  assert.deepEqual(ok('verify-briefing', input), openPass(syntheticPassOptions(dir, owner)).verifyBriefing(input));
+  const duplicate = canonical(input).replace('"memberId":', '"memberId":"fixture-member-main","memberId":');
+  for (const r of [
+    call('verify-briefing', { ...input, briefing: { ...packet, sha256: '0'.repeat(64) } }),
+    call('verify-briefing', duplicate, owner, false),
+    call('verify-briefing', input, 'fixture-owner-foreign')
+  ]) {
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.match(JSON.parse(r.stderr).code, /^PASS_[A-Z_]+$/u);
+    assert.doesNotMatch(r.stderr, /shining stars|verify-cli-vault/u);
+  }
+  assert.deepEqual(snapshot(dir), before);
+  ok('update', { operationId: 'verify-cli-update', expectedGeneration: 1, ...selected(a),
+    input: memory('fixture: asks about cloudy skies') });
+  const after = snapshot(dir);
+  const stale = call('verify-briefing', input);
+  assert.equal(stale.status, 1);
+  assert.equal(stale.stdout, '');
+  assert.equal(JSON.parse(stale.stderr).code, 'PASS_RECORD_CONFLICT');
+  assert.deepEqual(snapshot(dir), after);
+});
