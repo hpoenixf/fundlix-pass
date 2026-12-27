@@ -18,6 +18,28 @@ The P0 fixture targets one local operating account and one selected synthetic ow
 
 The state stores at most 128 recorded operations and 256 record versions, with a 512 KiB bound on each plaintext generation. Full snapshots intentionally simplify process-crash recovery and are not a scalable permanent ledger yet. A tombstone hides a record from active listing but does not physically remove encrypted past versions. Pending encrypted fixtures left after a crash remain untouched; no automatic deletion or stale-lock takeover. A deliberate deletion of the latest complete generation by the operating user, an attacker with control of the filesystem/key or rollback of the whole backup may not be detectable without a separate trusted monotonic anchor. The tests exercise process interruption and sync failure, not power-loss behavior on arbitrary hardware. Filesystem durability depends on actual local filesystem support and fsync.
 
+### Checking a restored synthetic backup against an independently retained receipt
+
+After a successful durable write, keep the **complete original operation receipt**
+in a separately trusted location, along with the selected vault's context. On a
+cold restore, open the vault with its original owner and key provider and run
+`verify()`. Then read the original operation by `receipt({operationId})`
+(CLI `receipt` with `{"operationId":"<original ID>"}` on stdin) and compare
+the complete returned JSON
+object, not just the operation ID, generation or presence of a receipt.
+An intact copy preserves the whole receipt. A valid older snapshot can still
+pass the ordinary integrity check while missing that receipt, and a diverged
+snapshot can have the same generation and operation ID but a different receipt.
+A missing or different receipt must stop acceptance of the restore as the
+expected snapshot; do not replay the operation automatically to make it match.
+Keep both copies available for independent review.
+
+This detects a discrepancy relative to an independently retained, trusted
+receipt. It does not guarantee latest-state recovery, detect all rollback or
+forks after that receipt, create an access grant, revoke other copies, or
+protect the receipt itself. Treat receipt metadata as scoped operational data,
+not public telemetry.
+
 Export is an explicit selection of ordinary records, including selected historical revisions; it is plaintext synthetic JSON for testing and should not be shared unintentionally. It contains no credential-domain fields, storage paths or encryption keys. Receipt hashes/identifiers are scoped operational data, not safe anonymous telemetry.
 
 ## Required before supporting real data

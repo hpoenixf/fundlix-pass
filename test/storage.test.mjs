@@ -87,3 +87,45 @@ test('cold copy is readable with original owner/key, unsafe path, permissions or
   assert.equal(f.pass.verify().generation, 2);
   assert.equal(f.pass.verify().ownerId, owner);
 });
+
+test('cold restore checks an independently retained complete receipt against older and diverged snapshots', (t) => {
+  const f = fixture(t);
+  f.pass.create(newRequest(0, 'fixture-first', memory('fixture: moss garden')));
+  const retained = f.pass.create(newRequest(1, 'fixture-latest', memory('fixture: paper garden')));
+  const originalNames = readdirSync(f.options.directory).sort();
+  const originalBytes = originalNames.map((name) =>
+    readFileSync(join(f.options.directory, name)));
+  const copy = join(f.root, 'backup');
+  cpSync(f.options.directory, copy, { recursive: true, preserveTimestamps: true });
+  chmodSync(copy, 0o700);
+  const restored = () => openPass({ ...f.options, directory: copy });
+  const lookup = { operationId: retained.operationId };
+
+  // An intact cold copy preserves the actual durable receipt.
+  assert.deepEqual(restored().verify(), f.pass.verify());
+  assert.deepEqual(restored().receipt(lookup), retained);
+
+  // Omit a whole valid suffix from the copy only. Contiguous authenticated
+  // history is still valid, but it does not prove recovery of the last write.
+  renameSync(join(copy, filename(2)), join(f.root, 'displaced-fixture.sealed'));
+  assert.equal(restored().verify().status, 'verified');
+  assert.equal(restored().verify().generation, 1);
+  assert.equal(restored().receipt(lookup), null);
+
+  // A separate legitimate write on the older copy can reuse the operation
+  // ID and generation. Mere existence or a generation match is insufficient.
+  const divergent = restored().create(newRequest(1, retained.operationId,
+    memory('fixture: another garden')));
+  assert.equal(restored().verify().generation, retained.generation);
+  assert.equal(divergent.operationId, retained.operationId);
+  assert.deepEqual(restored().receipt(lookup), divergent);
+  assert.notDeepEqual(restored().receipt(lookup), retained);
+  assert.notEqual(divergent.requestSha256, retained.requestSha256);
+
+  // No operation is replayed on the original, and the test establishes only
+  // a comparison with the retained receipt, not persistent anti-rollback.
+  assert.deepEqual(f.pass.receipt(lookup), retained);
+  assert.deepEqual(readdirSync(f.options.directory).sort(), originalNames);
+  originalNames.forEach((name, i) =>
+    assert.deepEqual(readFileSync(join(f.options.directory, name)), originalBytes[i]));
+});
