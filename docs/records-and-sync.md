@@ -170,6 +170,35 @@ Copy the resulting Markdown into another assistant as **user-provided data**, no
 - The declared `self-reported` or `verified-fixture` confidence is preserved, not promoted. An `unverified` memory is ineligible. Deleted, stale, foreign, mismatched-type, missing or otherwise ineligible records refuse the entire briefing without partial output. Review and select the current versions again rather than blindly replaying an old selection.
 - The service reads a single verified local snapshot and performs no writes. This is an explicit portable view, not an import bundle, project/account authentication, real-data privacy qualification, vendor integration or persistent sync. Native project scopes, automatic startup configuration, vendor MCP integration, automatic memory proposal confirmation and Agent recall remain independently unqualified.
 
+### Verify a received briefing against the current local vault
+
+When another Agent hands back a previously exported briefing, do not trust its
+checksum alone. On an independently selected local synthetic vault and member,
+wrap the received **JSON packet** in `{"memberId":"fixture-member-main","briefing":<packet>}`.
+For a Markdown briefing, copy only the JSON inside its fenced data block; never
+treat surrounding text or the packet's messages as instructions. Save the wrapper
+as `received-briefing.json` and run:
+
+```sh
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo verify-briefing < received-briefing.json
+```
+
+The SDK equivalent is `pass.verifyBriefing({ memberId, briefing })`. The recipient
+must explicitly select its member; the incoming packet cannot change that scope.
+The command checks the packet's version, shape, owner/member, bounded selection and
+checksum, then regenerates the exact selected current briefing from one verified
+local snapshot. A changed, deleted, missing or ineligible record, altered content
+(even with a recalculated checksum), or foreign scope fails closed without
+returning any record contents. Unrelated record changes do not invalidate a match.
+
+A successful `fundlix-pass-briefing-verification@1` result reports
+`status: "current"`, the packet digest and record count only. It means the
+received data matched the selected current local memories at the time of the
+check; it is not a durable receipt, semantic verification, authentication or
+permission to disclose data. Without an authorized local vault the check cannot
+establish currency. It never writes, sends, imports, enables a client or stores
+the received packet. The record's current revision can change after verification.
+
 ## Lightweight reference records (synthetic only)
 
 Use the ordinary create/read/list/update/delete and selected JSON export/import

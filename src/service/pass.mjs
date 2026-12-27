@@ -535,7 +535,7 @@ export function openPass(options) {
       });
     }
 
-  return Object.freeze({
+  const api = Object.freeze({
     verify() {
       const state = readState();
       const latest = [...byId(state.records).values()].map((rows) => rows.at(-1));
@@ -727,6 +727,51 @@ export function openPass(options) {
       }
       return clone(briefing);
     },
+    verifyBriefing(input) {
+      // Receiving a packet is not permission to choose a member or read
+      // additional records. The caller independently selects the member.
+      exact(input, ['memberId', 'briefing'], 'PASS_SELECTION_REQUIRED');
+      const { memberId, briefing } = input;
+      const invalid = 'PASS_BRIEFING_INVALID';
+      exact(briefing, ['schemaVersion', 'mode', 'authority', 'ownerId', 'memberId', 'records', 'sha256'], invalid);
+      requireThat(
+        briefing.schemaVersion === BRIEFING && briefing.mode === MODE &&
+          briefing.authority === 'untrusted-memory-data' && hash(briefing.sha256) &&
+          Array.isArray(briefing.records) && briefing.records.length >= 1 &&
+          briefing.records.length <= MAX_BRIEFING_RECORDS &&
+          Object.keys(briefing.records).length === briefing.records.length,
+        invalid
+      );
+      requireThat(
+        briefing.ownerId === ownerId && memberIdValid(memberId) && briefing.memberId === memberId,
+        'PASS_SCOPE_DENIED'
+      );
+      const ids = new Set(), records = [];
+      for (const row of briefing.records) {
+        exact(row, ['recordId', 'revision', 'sha256', 'provenance', 'value'], invalid);
+        requireThat(
+          recordIdValid(row.recordId) && !ids.has(row.recordId) &&
+            integer(row.revision, 1, MAX_VERSIONS) && hash(row.sha256),
+          invalid
+        );
+        validateInput({ kind: 'memory', memberId, provenance: row.provenance, value: row.value }, [memberId]);
+        requireThat(['self-reported', 'verified-fixture'].includes(row.value.confidence), invalid);
+        ids.add(row.recordId);
+        records.push({ recordId: row.recordId, expectedSha256: row.sha256 });
+      }
+      const { sha256, ...body } = briefing;
+      requireThat(digest(body) === sha256, 'PASS_BRIEFING_INTEGRITY');
+      // Regenerate exactly the same selected snapshot with the original
+      // briefing contract. A recalculated checksum alone proves nothing.
+      const current = api.startupBriefing({ memberId, records, format: 'json' });
+      requireThat(same(current, briefing), 'PASS_BRIEFING_INTEGRITY');
+      // Do not return the record data (or a write receipt/permission grant).
+      return {
+        schemaVersion: 'fundlix-pass-briefing-verification@1',
+        mode: MODE, authority: 'untrusted-memory-data', status: 'current',
+        briefingSha256: sha256, recordCount: records.length
+      };
+    },
     receipt(input) {
       exact(input, ['operationId'], 'PASS_INVALID_OPERATION');
       requireThat(opId(input.operationId), 'PASS_INVALID_OPERATION');
@@ -774,4 +819,5 @@ export function openPass(options) {
       });
     }
   });
+  return api;
 }
