@@ -251,8 +251,19 @@ Treat `http` and `https` as distinct links; no guessed redirect or webpage
 identity. Use the existing create/update generation and expected SHA contract
 only after review. Search uses selected current references, case-insensitive
 title substring and exact tag; at least one filter is required, and null means
-that filter is omitted. No external indexing or new CLI commands. Generic
-selected export preserves original version history and user notes in the
+that filter is omitted. The current source checkout also exposes the same
+read-only search through `search-references` (not part of the originally
+published `0.1.0-alpha.1` command set):
+
+```sh
+printf '%s\n' '{"members":["fixture-member-main"],"titleContains":"context","tag":"fixture-tag-agent"}' |
+  node src/cli.mjs --synthetic --vault ./fixture-vault --owner fixture-owner-demo search-references
+```
+
+Supply both filter keys; use JSON `null` to omit one, not both. Output is the
+same current selected reference array as the SDK (no deleted references);
+nothing is written or fetched. No external indexing. Generic selected export
+preserves original version history and user notes in the
 existing portable JSON contract; no automatic page contents or memory startup
 briefing are added. The actual one-record MCP read uses its existing explicit
 scope, not an automatic reference search. Real URLs, real notes and additional

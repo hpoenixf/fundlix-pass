@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { previewReference, searchReferences } from '../src/domain/references.mjs';
 import { openPass } from '../src/service/pass.mjs';
@@ -166,4 +167,74 @@ test('actual existing CLI and one-record MCP read the same explicit reference wi
   assert.deepEqual(result.result.structuredContent, record);
   assert.deepEqual(JSON.parse(result.result.content[0].text), record);
   assert.deepEqual(cli('verify'), before);
+});
+
+test('CLI search reuses scoped title/tag filters and never writes a generation or receipt', t => {
+  const dir = join(workspace(t), 'vault');
+  function cli(cmd, input) {
+    return spawnSync(process.execPath, [resolve('src/cli.mjs'), '--synthetic', '--vault', dir,
+      '--owner', owner, cmd], { encoding: 'utf8', timeout: 10000,
+      input: input === undefined ? undefined : JSON.stringify(input) });
+  }
+  function ok(cmd, input) {
+    const res = cli(cmd, input);
+    assert.equal(res.status, 0, res.stderr);
+    assert.equal(res.stderr, '');
+    return JSON.parse(res.stdout);
+  }
+  ok('init', { members: [member, other] });
+  const shared = ok('create', newRequest(0, 'search-one', reference()));
+  const distinct = ok('create', newRequest(1, 'search-two',
+    reference({ ...value, title: 'fixture: garden notes', url: 'https://example.net/fixture-garden',
+      tags: ['fixture-tag-reading'] })));
+  const foreign = ok('create', newRequest(2, 'search-other', reference(value, other)));
+  const removed = ok('create', newRequest(3, 'search-removed', reference({
+    ...value, url: 'https://example.org/fixture-context'
+  })));
+  const removedChange = removed.changes[0];
+  const tombstone = ok('delete', { operationId: 'search-tombstone', expectedGeneration: 4,
+    recordId: removedChange.recordId, memberId: member, expectedSha256: removedChange.sha256 });
+  const before = ok('verify');
+  const names = readdirSync(dir).sort();
+  const bytes = names.map(name => readFileSync(join(dir, name)));
+  const pass = openPass(syntheticPassOptions(dir, owner));
+  const recordId = shared.changes[0].recordId;
+  const current = pass.read(read(recordId));
+
+  for (const [selection, expected] of [
+    [{ members: [member], titleContains: 'CONTEXTUAL', tag: null }, [recordId]],
+    [{ members: [member], titleContains: null, tag: 'fixture-tag-agent' }, [recordId]],
+    [{ members: [member], titleContains: 'context', tag: 'fixture-tag-reading' }, [recordId]],
+    [{ members: [member], titleContains: 'garden', tag: 'fixture-tag-agent' }, []],
+    [{ members: [other], titleContains: 'context', tag: null }, [foreign.changes[0].recordId]],
+    [{ members: [member, other], titleContains: 'garden', tag: null }, [distinct.changes[0].recordId]]
+  ]) {
+    const found = ok('search-references', selection);
+    assert.deepEqual(found, searchReferences(pass, selection));
+    assert.deepEqual(found.map(r => r.recordId), expected);
+    assert.equal(found.some(r => r.recordId === removedChange.recordId), false);
+  }
+  assert.deepEqual(ok('search-references',
+    { members: [member], titleContains: 'context', tag: null }), [current]);
+
+  for (const [input, code] of [
+    [{ members: ['fixture-member-foreign'], titleContains: 'context', tag: null }, 'PASS_SCOPE_DENIED'],
+    [{ members: [member], titleContains: null, tag: null }, 'PASS_SELECTION_REQUIRED'],
+    [{ members: [member], titleContains: '', tag: null }, 'PASS_SELECTION_REQUIRED'],
+    [{ members: [member], titleContains: null, tag: 'fixture-tag-password' }, 'PASS_SELECTION_REQUIRED'],
+    [{ members: [member], titleContains: 'context' }, 'PASS_SELECTION_REQUIRED'],
+    [{ members: [member], titleContains: 'context', tag: null, includeDeleted: true },
+      'PASS_SELECTION_REQUIRED']
+  ]) {
+    const denied = cli('search-references', input);
+    assert.equal(denied.status, 1);
+    assert.equal(denied.stdout, '');
+    assert.deepEqual(JSON.parse(denied.stderr), { schemaVersion: 'fundlix-pass-error@1', code });
+  }
+  assert.deepEqual(ok('verify'), before);
+  assert.deepEqual(ok('receipt', { operationId: 'search-one' }), shared);
+  assert.deepEqual(ok('receipt', { operationId: 'search-tombstone' }), tombstone);
+  assert.equal(ok('receipt', { operationId: 'search-references' }), null);
+  assert.deepEqual(readdirSync(dir).sort(), names);
+  names.forEach((name, i) => assert.deepEqual(readFileSync(join(dir, name)), bytes[i]));
 });

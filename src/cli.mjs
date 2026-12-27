@@ -10,6 +10,7 @@ import {
 } from './import/conversation.mjs';
 
 import { selectFinancialSummary } from './import/financial-document.mjs';
+import { searchReferences } from './domain/references.mjs';
 
 const MAX_INPUT = 1024 * 1024;
 const HELP = `Fundlix Pass (synthetic candidate only)
@@ -22,6 +23,7 @@ Explicit local self-report confirmation: review-memory
 Read-only selected memory handoff: briefing (JSON or Markdown), verify-briefing (JSON wrapper)
 Direct copy: verify-briefing --member ID (raw JSON or generated Markdown on stdin)
 Read-only selected financial fields: financial-summary (JSON)
+Read-only selected references: search-references (title/tag filters, JSON)
 Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
 Supply a single bounded JSON document on stdin except verify or the explicit direct-copy form.
 No model, network, account, password manager or real personal-data mode.
@@ -61,7 +63,8 @@ const commands = new Set([
   'review-memory',
   'briefing',
   'verify-briefing',
-  'financial-summary'
+  'financial-summary',
+  'search-references'
 ]);
 try {
   const args = process.argv.slice(2);
@@ -133,6 +136,8 @@ try {
                   value.extraction,
                   current
                 );
+        } else if (command === 'search-references') {
+          result = searchReferences(pass, value);
         } else if (command === 'financial-summary') {
           exact(value, ['members', 'recordId', 'memberId', 'expectedSha256', 'fields'],
             'PASS_SELECTION_REQUIRED');
