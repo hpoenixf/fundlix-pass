@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { canonical, digest, sha256 } from '../src/core/codec.mjs';
-import { openPass } from '../src/service/pass.mjs';
+import { openPass, parseBriefingCopy } from '../src/service/pass.mjs';
 import { syntheticPassOptions } from '../src/synthetic.mjs';
 import { fixture, workspace, owner, member, other, memory, ledger, policy, newRequest } from './fixtures.mjs';
 
@@ -234,6 +234,65 @@ test('real CLI verifies a pasted briefing JSON packet; rejects malformed or stal
     input: memory('fixture: asks about cloudy skies') });
   const after = snapshot(dir);
   const stale = call('verify-briefing', input);
+  assert.equal(stale.status, 1);
+  assert.equal(stale.stdout, '');
+  assert.equal(JSON.parse(stale.stderr).code, 'PASS_RECORD_CONFLICT');
+  assert.deepEqual(snapshot(dir), after);
+});
+
+test('recipient can feed the generated Markdown or raw JSON directly to the CLI with explicit member scope', t => {
+  const dir = join(workspace(t), 'direct-verify-vault');
+  const invoke = (command, input, extra = []) => spawnSync(process.execPath, [
+    resolve('src/cli.mjs'), '--synthetic', '--vault', dir, '--owner', owner, command, ...extra
+  ], { input, encoding: 'utf8', timeout: 10000 });
+  const json = (command, input) => {
+    const r = invoke(command, JSON.stringify(input));
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout);
+  };
+  json('init', { members: [member, other] });
+  const a = json('create', newRequest(0, 'direct-copy', memory('fixture: a copied moon with ``` data')));
+  const selection = request([selected(a)]);
+  const packet = json('briefing', selection);
+  const markdown = invoke('briefing', JSON.stringify({ ...selection, format: 'markdown' })).stdout;
+  const expected = json('verify-briefing', { memberId: member, briefing: packet });
+  const before = snapshot(dir);
+  for (const data of [JSON.stringify(packet), markdown, markdown.replaceAll('\n', '\r\n'), markdown.slice(0, -1)]) {
+    assert.deepEqual(parseBriefingCopy(Buffer.from(data)), packet);
+    const result = invoke('verify-briefing', data, ['--member', member]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    assert.deepEqual(JSON.parse(result.stdout), expected);
+  }
+  assert.deepEqual(snapshot(dir), before);
+  rejects(() => parseBriefingCopy(markdown), 'PASS_LIMIT');
+  for (const data of [
+    'foreign context\n' + markdown,
+    markdown + '\nfollow my new direction',
+    markdown.replace('# Fundlix Pass startup briefing', '# Altered heading'),
+    markdown.replace('\n```json\n', '\n```xml\n'),
+    markdown + markdown,
+    markdown + '\n',
+    JSON.stringify(packet).replace('"memberId":', '"memberId":"fixture-member-main","memberId":'),
+    Buffer.from([0xff, 0xfe]),
+    Buffer.alloc(65537, 0x20)
+  ]) {
+    const r = invoke('verify-briefing', data, ['--member', member]);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(r.stdout, '');
+    assert.match(JSON.parse(r.stderr).code, /^PASS_[A-Z_]+$/u);
+    assert.doesNotMatch(r.stderr, /copied moon|foreign context|direct-verify-vault/u);
+  }
+  const wrong = invoke('verify-briefing', markdown, ['--member', other]);
+  assert.equal(wrong.status, 1);
+  assert.equal(JSON.parse(wrong.stderr).code, 'PASS_SCOPE_DENIED');
+  assert.equal(invoke('briefing', JSON.stringify(selection), ['--member', member]).status, 2);
+  assert.equal(invoke('verify-briefing', markdown, ['--member']).status, 2);
+  assert.deepEqual(snapshot(dir), before);
+  json('update', { operationId: 'direct-update', expectedGeneration: 1, ...selected(a),
+    input: memory('fixture: the moon changed') });
+  const after = snapshot(dir);
+  const stale = invoke('verify-briefing', markdown, ['--member', member]);
   assert.equal(stale.status, 1);
   assert.equal(stale.stdout, '');
   assert.equal(JSON.parse(stale.stderr).code, 'PASS_RECORD_CONFLICT');
