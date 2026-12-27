@@ -111,7 +111,7 @@ export function persistProtectedFixtureEnvelope(options, selection, envelope, fi
   const bytes = Buffer.from(envelope);
   validateEnvelope(binding, selection, bytes, fixtureMaterial);
   const d = privateDirectory(options.directory);
-  let temp, fd, published = false;
+  let temp, fd, publicationUnconfirmed = false;
   try {
     const existing = readEnvelope(d, true);
     if (existing !== null) {
@@ -129,12 +129,19 @@ export function persistProtectedFixtureEnvelope(options, selection, envelope, fi
     fsyncSync(fd);
     closeSync(fd); fd = undefined;
     d.check();
-    try { linkSync(temp, join(d.directory, NAME)); published = true; }
-    catch (error) { if (error?.code !== 'EEXIST') throw error; }
+    // Mark the namespace mutation before calling link: losing its return
+    // does not establish that the immutable key envelope was never linked.
+    publicationUnconfirmed = true;
+    try { linkSync(temp, join(d.directory, NAME)); }
+    catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      d.check(); // Definite concurrent-name conflict only for the same directory.
+      publicationUnconfirmed = false;
+    }
     checkedRead(d, binding, selection, fixtureMaterial);
     return receipt(selection);
   } catch (error) {
-    fail(published ? 'PASS_OUTCOME_UNKNOWN' : publicCode(error, 'PASS_STORAGE_UNAVAILABLE'));
+    fail(publicationUnconfirmed ? 'PASS_OUTCOME_UNKNOWN' : publicCode(error, 'PASS_STORAGE_UNAVAILABLE'));
   } finally {
     if (fd !== undefined) try { closeSync(fd); } catch {}
     if (temp !== undefined) try { d.check(); unlinkSync(temp); } catch {}
