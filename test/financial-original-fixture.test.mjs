@@ -218,3 +218,37 @@ test('bounded insurance original denies malformed, wrong-key, corrupt and missin
   assert.deepEqual(recoverOriginalFixtureReceipt(options,selected('recover-receipt',locator)),result);
   assert.deepEqual(snapshot(options.directory),before);
 });
+
+// Track only the exact invented document bytes in this test process. This
+// checks owned Buffer cleanup, not garbage collection or process erasure.
+test('owned original byte copies are wiped after metadata operations and denied validation',t=>{
+  const root=workspace(t), binding={mode:'synthetic',ownerId:owner,keyId:'fixture-key-original-cleanup'};
+  const material=randomBytes(32), session=createProtectedFixtureSession(binding,createProtectedFixtureEnvelope(binding,material));
+  t.after(()=>{session.lock();material.fill(0);});session.unlock(material);
+  const options={...binding,memberId:member,directory:join(root,'original'),keyProvider:session.keyProvider};
+  const bytes=tinyFixturePdf('fixture: invented original buffer cleanup');
+  const locator=locatorFor(bytes,'investment-statement'), before=Buffer.from(bytes), base64=bytes.toString('base64');
+  function tracked(fn){
+    const original=Buffer.from, copies=[];
+    Buffer.from=function(value,...args){
+      const result=Reflect.apply(original,this,[value,...args]);
+      if((Buffer.isBuffer(value)&&value.equals(before))||(value===base64&&args[0]==='base64'))copies.push(result);
+      return result;
+    };
+    try{return {value:fn(),copies};}finally{Buffer.from=original;}
+  }
+  const wiped=(copies,returned)=>{
+    assert.ok(copies.length>0);
+    for(const buf of copies)if(buf!==returned)assert.equal(buf.every(byte=>byte===0),true);
+    assert.deepEqual(bytes,before);
+  };
+  wiped(tracked(()=>reject(()=>archiveOriginalFixture(options,selected('archive-original',{...locator,contentSha256:'0'.repeat(64)}),bytes),'PASS_DOCUMENT_ARCHIVE_CONFLICT')).copies);
+  assert.equal(existsSync(options.directory),false);
+  const archived=tracked(()=>archiveOriginalFixture(options,selected('archive-original',locator),bytes));
+  wiped(archived.copies);
+  const recovered=tracked(()=>recoverOriginalFixtureReceipt(options,selected('recover-receipt',locator)));
+  assert.deepEqual(recovered.value,archived.value);wiped(recovered.copies);
+  const raw=tracked(()=>readOriginalFixture(options,selected('read-original',locator)));
+  assert.deepEqual(raw.value,before);assert.ok(raw.copies.includes(raw.value));wiped(raw.copies,raw.value);
+  raw.value.fill(0);
+});
