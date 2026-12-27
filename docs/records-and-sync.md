@@ -183,6 +183,21 @@ as `received-briefing.json` and run:
 node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo verify-briefing < received-briefing.json
 ```
 
+Alternatively, save the original received Pass-generated Markdown or raw JSON
+packet as a file and select the member explicitly in the CLI. No manual JSON
+extraction or wrapper construction is needed:
+
+```sh
+node src/cli.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo verify-briefing --member fixture-member-main < received-briefing.md
+```
+
+This direct form accepts raw JSON or only the exact Pass-generated Markdown
+header and one fenced JSON packet (up to 64 KiB); arbitrary Markdown, additional
+text or fences, duplicate JSON members and invalid UTF-8 are rejected. It accepts
+LF or CRLF and the common clipboard omission of the final newline. The original
+JSON wrapper form remains supported. The pure SDK helper `parseBriefingCopy(bytes)`
+only decodes these transport formats; use `verifyBriefing` for the local check.
+
 The SDK equivalent is `pass.verifyBriefing({ memberId, briefing })`. The recipient
 must explicitly select its member; the incoming packet cannot change that scope.
 The command checks the packet's version, shape, owner/member, bounded selection and

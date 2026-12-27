@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { canonical, exact, parseJson, publicCode, requireThat } from './core/codec.mjs';
-import { initPass, openPass } from './service/pass.mjs';
+import { initPass, openPass, parseBriefingCopy } from './service/pass.mjs';
 import { syntheticPassOptions } from './synthetic.mjs';
 import {
   normalizeTaggedConversation,
@@ -19,15 +19,16 @@ Read-only conversation commands: normalize-conversation prepare-extraction previ
 Explicit synthetic memory selection commit: commit-extraction
 Explicit selected extraction rollback: rollback-extraction
 Explicit local self-report confirmation: review-memory
-Read-only selected memory handoff: briefing (JSON or Markdown), verify-briefing (JSON)
+Read-only selected memory handoff: briefing (JSON or Markdown), verify-briefing (JSON wrapper)
+Direct copy: verify-briefing --member ID (raw JSON or generated Markdown on stdin)
 Read-only selected financial fields: financial-summary (JSON)
 Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
-Supply a single bounded JSON document on stdin for every command except verify.
+Supply a single bounded JSON document on stdin except verify or the explicit direct-copy form.
 No model, network, account, password manager or real personal-data mode.
 The CLI uses a public demonstration key: never put real records in it.
 `;
 
-async function input() {
+async function inputBytes() {
   let bytes = 0;
   const chunks = [];
   for await (const chunk of process.stdin) {
@@ -35,7 +36,10 @@ async function input() {
     requireThat(bytes <= MAX_INPUT, 'PASS_LIMIT');
     chunks.push(chunk);
   }
-  return parseJson(Buffer.concat(chunks), MAX_INPUT);
+  return Buffer.concat(chunks);
+}
+async function input() {
+  return parseJson(await inputBytes(), MAX_INPUT);
 }
 const commands = new Set([
   'init',
@@ -64,8 +68,10 @@ try {
   if (args.length === 1 && args[0] === '--help') {
     process.stdout.write(HELP);
   } else {
+    const directBriefing = args.length === 8 && args[5] === 'verify-briefing' &&
+      args[6] === '--member' && args[7] && !args[7].startsWith('--');
     requireThat(
-      args.length === 6 &&
+      (args.length === 6 || directBriefing) &&
         args[0] === '--synthetic' &&
         args[1] === '--vault' &&
         args[3] === '--owner' &&
@@ -82,7 +88,9 @@ try {
       const pass = openPass(options);
       if (command === 'verify') result = pass.verify();
       else {
-        const value = await input();
+        const value = directBriefing
+          ? { memberId: args[7], briefing: parseBriefingCopy(await inputBytes()) }
+          : await input();
         if (command === 'normalize-conversation') {
           const fromChatGPT = value !== null && typeof value === 'object' &&
             Object.hasOwn(value, 'chatgptConversation');
