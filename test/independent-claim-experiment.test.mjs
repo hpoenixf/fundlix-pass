@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,readdirSync,rmSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {readFileSync,readdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {workspace} from './fixtures.mjs';
 import {spawnSync} from 'node:child_process';
 import {digest,sha256} from '../src/core/codec.mjs';
 import {initPass,openPass} from '../src/service/pass.mjs';
@@ -20,7 +21,7 @@ function requests(){
   return {req,first,second};
 }
 function fixture(t){
-  const base=mkdtempSync(resolve('test-output','independent-claim-'));t.after(()=>rmSync(base,{recursive:true,force:true}));
+  const base=workspace(t);
   const directory=join(base,'vault'),opts={directory,mode,ownerId:owner,keyId:'fixture-key-probe',keyProvider:()=>Buffer.alloc(32,12)};
   initPass(opts,{members:[member]});const p=openPass(opts);
   const preview=i=>previewConversationExtraction(scope,i.archive,i.selectedMessageIds,i.extraction,p.list({members:[member],kind:'memory',includeDeleted:false}));

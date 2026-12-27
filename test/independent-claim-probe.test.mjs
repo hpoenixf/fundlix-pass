@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,readdirSync,rmSync} from 'node:fs';
-import {join,resolve} from 'node:path';
+import {readFileSync,readdirSync} from 'node:fs';
+import {join} from 'node:path';
+import {workspace} from './fixtures.mjs';
 import {sha256} from '../src/core/codec.mjs';
 import {initPass,openPass} from '../src/service/pass.mjs';
 import {prepareConversationExtraction,previewConversationExtraction} from '../src/import/conversation.mjs';
@@ -9,7 +10,7 @@ const owner='fixture-owner-demo',member='fixture-member-main',mode='synthetic';
 const scope={ownerId:owner,members:[member],mode};
 const snapshot=d=>Object.fromEntries(readdirSync(d).sort().map(n=>[n,sha256(readFileSync(join(d,n)))]));
 test('unrelated explicitly selected same-category fixture statements remain blocked by current conservative comparison contract',t=>{
-  const base=mkdtempSync(resolve('test-output','independent-claim-'));t.after(()=>rmSync(base,{recursive:true,force:true}));
+  const base=workspace(t);
   const directory=join(base,'vault'),opts={directory,mode,ownerId:owner,keyId:'fixture-key-probe',keyProvider:()=>Buffer.alloc(32,12)};
   initPass(opts,{members:[member]});const p=openPass(opts);
   const input=JSON.parse(readFileSync(new URL('../examples/fixture-conversation-preview.json',import.meta.url)));
