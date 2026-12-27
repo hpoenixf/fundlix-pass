@@ -29,7 +29,14 @@ or lacks an approved `next` alpha, the workflow stops with
    fallback. If the authorized staging identity or approval is unavailable,
    stop and keep the verified archive.
 3. Independently read the actual approved version, `next` tag, integrity and
-   public package in an empty consumer. No Pass alpha may be tagged `latest`.
+   public package in an empty consumer. Never explicitly move an alpha to
+   `latest`. npm assigned both `next` and `latest` on the first published
+   `0.1.0-alpha.1` despite its explicit `next` publication. This historical
+   preview is **not stable**. The guard allows only this exact historical
+   `latest` alpha, bound to the published SHA-512 integrity and canonical
+   tarball URL in both package and exact-version metadata. Subsequent previews
+   advance only `next`; any different prerelease or unknown `latest` is
+   refused. Do not move or remove the historical tag as part of this flow.
 
 See [npm staged publishing](https://docs.npmjs.com/staged-publishing/) and
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/).
