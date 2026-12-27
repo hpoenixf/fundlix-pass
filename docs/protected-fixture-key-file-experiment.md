@@ -32,7 +32,8 @@ envelope, not a new vault or account.
 - An interruption before publication may leave a pending encrypted file,
   not a successful receipt. The adapter never guesses which pending file
   to use or deletes another process's pending file. If publication may
-  have succeeded without durable readback, return an unknown outcome.
+  have succeeded without durable readback, including loss of the hard-link
+  acknowledgement itself, return an unknown outcome.
   Recover only by explicit exact digest/size/authentication of the final
   file, not a new envelope or silently choosing another key. A missing
   envelope remains missing.
@@ -56,8 +57,8 @@ generation engine and do not guarantee hostile path race resistance or
 power-loss behavior on arbitrary platforms/filesystems.
 
 The tests exercise a genuine child process interruption before the hard
-link, deliberate injected directory fsync failure after linking (unknown
-then explicit recovery), independent competing child processes, unsafe
+link, a lost acknowledgement after an actual hard link, deliberately injected
+directory fsync failure after linking (unknown then explicit recovery), independent competing child processes, unsafe
 files/directories, wrong unlock and corrupt/missing envelope. This is
 evidence of the local fixture contract, not production security or operating
 system qualification.

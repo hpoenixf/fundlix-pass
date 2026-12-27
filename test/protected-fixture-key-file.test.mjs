@@ -46,6 +46,11 @@ const script=`
    if(action==='stop-before-link'){
      fs.linkSync=()=>process.exit(77);syncBuiltinESMExports();
    }
+   if(action==='lose-link-ack'){
+     const link=fs.linkSync;
+     fs.linkSync=(...args)=>{link(...args);throw Object.assign(Error('fixture lost acknowledgement'),{code:'EIO'});};
+     syncBuiltinESMExports();
+   }
    if(action==='fail-after-link'){
      let linked=false;
      const link=fs.linkSync, sync=fs.fsyncSync;
@@ -187,4 +192,18 @@ test('real child interruption before link does not acknowledge; post-link fsync 
   const published=fileSnapshot(g.directory);
   assert.deepEqual(readProtectedFixtureEnvelope(g.options,g.selection,g.material),g.envelope);
   assert.deepEqual(fileSnapshot(g.directory),published);
+});
+
+test('a real key-envelope link with a lost acknowledgement is unknown, not safely absent',t=>{
+  const f=fixture(t), lost=child(f,'lose-link-ack');
+  assert.equal(lost.status,1,lost.stderr);
+  assert.equal(lost.stdout,'');
+  // The final file WAS published even though the call reported an error.
+  assert.deepEqual(readFileSync(join(f.directory,NAME)),f.envelope);
+  const before=fileSnapshot(f.directory);
+  assert.deepEqual(JSON.parse(lost.stderr),{code:'PASS_OUTCOME_UNKNOWN'});
+  const another=createProtectedFixtureEnvelope(f.binding,f.material);
+  reject(()=>persistProtectedFixtureEnvelope(f.options,select(another),another,f.material),'PASS_KEY_ENVELOPE_CONFLICT');
+  assert.deepEqual(readProtectedFixtureEnvelope(f.options,f.selection,f.material),f.envelope);
+  assert.deepEqual(fileSnapshot(f.directory),before);
 });
