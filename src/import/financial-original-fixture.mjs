@@ -42,18 +42,27 @@ function checkedBytes(bytes, locator) {
   requireThat(bytes instanceof Uint8Array && bytes.byteLength === locator.byteLength,
     'PASS_DOCUMENT_ARCHIVE_CONFLICT');
   const b = Buffer.from(bytes);
-  requireThat(b.subarray(0, 5).equals(Buffer.from('%PDF-')) &&
-    b.subarray(-6).equals(Buffer.from('%%EOF\n')), 'PASS_DOCUMENT_INVALID');
-  requireThat(sha256(b) === locator.contentSha256, 'PASS_DOCUMENT_ARCHIVE_CONFLICT');
-  return b;
+  try {
+    requireThat(b.subarray(0, 5).equals(Buffer.from('%PDF-')) &&
+      b.subarray(-6).equals(Buffer.from('%%EOF\n')), 'PASS_DOCUMENT_INVALID');
+    requireThat(sha256(b) === locator.contentSha256, 'PASS_DOCUMENT_ARCHIVE_CONFLICT');
+    return b;
+  } catch (error) {
+    b.fill(0);
+    throw error;
+  }
 }
 
 function payload(state) {
   requireThat(typeof state.bytesBase64 === 'string' &&
     state.bytesBase64.length <= Math.ceil(MAX_BYTES / 3) * 4, 'PASS_INTEGRITY');
   const bytes = Buffer.from(state.bytesBase64, 'base64');
-  requireThat(bytes.toString('base64') === state.bytesBase64, 'PASS_INTEGRITY');
-  return checkedBytes(bytes, state.locator);
+  try {
+    requireThat(bytes.toString('base64') === state.bytesBase64, 'PASS_INTEGRITY');
+    return checkedBytes(bytes, state.locator);
+  } finally {
+    bytes.fill(0);
+  }
 }
 
 function storageOptions(options) {
@@ -65,7 +74,7 @@ function storageOptions(options) {
       state.ownerId === ownerId && state.generation === 0 && state.previousFileSha256 === null &&
       prior === null, 'PASS_INTEGRITY');
     checkedLocator(state.locator, { ownerId, memberId });
-    payload(state);
+    payload(state).fill(0); // Metadata validation does not need the decoded original.
   } };
 }
 const receipt = state => ({ schemaVersion: SCHEMA, status: 'archived', locator: state.locator });
@@ -81,8 +90,13 @@ function readSelected(options, locator) {
 export function archiveOriginalFixture(options, request, bytes) {
   const locator = selected(options, request, 'archive-original');
   const original = checkedBytes(bytes, locator);
-  const state = { schemaVersion: SCHEMA, mode: 'synthetic', ownerId: options.ownerId,
-    generation: 0, previousFileSha256: null, locator, bytesBase64: original.toString('base64') };
+  let state;
+  try {
+    state = { schemaVersion: SCHEMA, mode: 'synthetic', ownerId: options.ownerId,
+      generation: 0, previousFileSha256: null, locator, bytesBase64: original.toString('base64') };
+  } finally {
+    original.fill(0);
+  }
   let storage;
   try {
     storage = initializeGenerations(storageOptions(options), state);

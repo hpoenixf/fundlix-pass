@@ -52,6 +52,13 @@ supplied invented unlock material. Wrong scope, key, missing/corrupt archive and
 operation mismatch deny access without new writes. No models, OCR, remote
 storage, personal material, dependencies or actual credentials are used.
 
+Temporary binary copies owned by the original adapter are overwritten on
+validation failures and after archive or metadata verification. Explicit
+original reads retain the returned bytes for the trusted caller; caller-owned
+input is unchanged. This is best-effort Buffer cleanup, not erasure of
+immutable base64 strings, the JavaScript heap, OS memory or copies made by
+the trusted caller.
+
 This experiment inherits the existing local Linux filesystem and same-process
 key-provider limits. It does not solve hostile same-identity code, backup or
 unlock recovery enrollment, key rotation, real member authentication or
