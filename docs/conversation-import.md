@@ -231,6 +231,40 @@ The initial conservative policy is intentional:
 
 Imported unverified memory is intentionally ineligible for the separate [selected startup briefing](records-and-sync.md#manual-cross-agent-startup-briefing). For a later local operator confirmation of the exact unchanged text, use the [explicit self-report confirmation](records-and-sync.md#confirm-a-current-unverified-memory). Corrections use ordinary explicit record update. Neither happens implicitly during extraction; a confirmed revision is no longer eligible for rollback through the original creation receipt.
 
+## Future SDK-only explicit independent-claim review (experimental draft)
+
+This is a post-first-preview candidate, **not a capability of the existing verified
+alpha artifact**. It leaves the existing CLI, MCP and `commitExtraction` contract
+unchanged. The default is still `comparison-required`: same-category comparisons
+cannot be silently accepted or inferred to be independent. Do not replace or
+repack the already verified alpha to include this experiment.
+
+The experimental SDK method `commitIndependentExtraction` accepts the existing
+explicit selection request plus `independentDecisions`. For every selected row
+whose displayed status is `comparison-required`, the operator must expressly
+decide to keep the claim separately and supply exactly
+`{candidateId,rowSha256,decision:"keep-separate"}`, where `rowSha256` is the
+existing canonical digest of that exact displayed preview row. A missing,
+mismatched, duplicated or unselected decision is refused; the original preview
+digest and expected generation must still match. This is an explicit human
+decision, not a semantic classifier, authentication, truth claim, or authority
+to overwrite any existing record. Repeated proposals and matching original
+evidence or historical text remain fenced. The v1 evidence digest still depends
+on its original normalized archive; no stable identity or duplicate detection
+across separate re-exports of that archive is established by this slice.
+
+Each newly accepted claim remains an ordinary record with its original evidence
+digest and **unverified** confidence. A separate current-revision
+`review-memory` / `reviewMemory` confirmation is required before the existing
+startup briefing can include it. The atomic generation and original operation
+receipt are the durable outcome; exact replay returns the original receipt.
+The experimental `rollbackIndependentExtraction` method uses the same selected
+rollback shape documented below, but binds the exact original independent
+selection request and its original receipt. Only unchanged records created by
+that operation may be tombstoned; reviewed, edited or unrelated records are not
+silently reverted. No extra store, raw transcript retention, vendor connector,
+model or real personal data is introduced.
+
 ## Explicit rollback of newly created selected memories
 
 撤销只处理原确认导入回执中由该批创建、且当前仍为原始版本的记忆。不是物理删除，也不是恢复整个旧数据库；后续独立记忆保持不动。

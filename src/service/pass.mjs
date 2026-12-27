@@ -244,9 +244,10 @@ function checkedBundle(bundle, state) {
   return bundle;
 }
 
-function validateExtractionRequest(input) {
+function validateExtractionRequest(input, independent = false) {
   validateMutation(input, [
-    'members', 'archive', 'selectedMessageIds', 'extraction', 'previewSha256', 'selectedCandidateIds'
+    'members', 'archive', 'selectedMessageIds', 'extraction', 'previewSha256', 'selectedCandidateIds',
+    ...(independent ? ['independentDecisions'] : [])
   ]);
   requireThat(hash(input.previewSha256), 'PASS_EXTRACTION_INVALID');
   const ids = input.selectedCandidateIds;
@@ -259,6 +260,20 @@ function validateExtractionRequest(input) {
       new Set(ids).size === ids.length,
     'PASS_SELECTION_REQUIRED'
   );
+  if (independent) {
+    const decisions = input.independentDecisions;
+    requireThat(Array.isArray(decisions) && decisions.length > 0 &&
+      decisions.length <= ids.length && Object.keys(decisions).length === decisions.length,
+      'PASS_EXTRACTION_COMPARISON_REQUIRED');
+    const seen = new Set();
+    for (const d of decisions) {
+      exact(d, ['candidateId', 'rowSha256', 'decision'], 'PASS_EXTRACTION_COMPARISON_REQUIRED');
+      requireThat(ids.includes(d.candidateId) && !seen.has(d.candidateId) &&
+        hash(d.rowSha256) && d.decision === 'keep-separate',
+        'PASS_EXTRACTION_COMPARISON_REQUIRED');
+      seen.add(d.candidateId);
+    }
+  }
   return ids;
 }
 
@@ -412,6 +427,113 @@ export function openPass(options) {
       fail('PASS_OUTCOME_UNKNOWN');
     }
   }
+
+  function commitSelectedExtraction(input, independent) {
+      const ids = validateExtractionRequest(input, independent);
+      // Bound and validate supplied archive/proposal data before hashing the
+      // original request. Do not validate eligibility here: exact operation
+      // replay must return its original receipt even after later changes.
+      selectedExtractionRows(extractionPreview(readState(), input), ids);
+      return mutate(independent ? 'commit-independent-extraction' : 'commit-extraction', clone(input), (state, request) => {
+        const preview = extractionPreview(state, request);
+        requireThat(preview.sha256 === request.previewSha256, 'PASS_PREVIEW_CHANGED');
+        const selected = selectedExtractionRows(preview, request.selectedCandidateIds);
+        // This isolated SDK experiment makes a comparison decision explicit.
+        // The preview and each full row digest bind all displayed existing
+        // comparisons, siblings, evidence and claim. It never infers independence.
+        if (independent) {
+          const comparisons = selected.filter(row => row.status === 'comparison-required');
+          requireThat(comparisons.length === request.independentDecisions.length &&
+            comparisons.every(row => request.independentDecisions.some(d =>
+              d.candidateId === row.candidateId && d.rowSha256 === digest(row)
+            )), 'PASS_EXTRACTION_COMPARISON_REQUIRED');
+        }
+        const additions = [];
+        for (const row of selected) {
+          requireThat(
+            (row.status !== 'comparison-required' || independent) && row.status !== 'duplicate-proposal-text',
+            'PASS_EXTRACTION_CONFLICT'
+          );
+          requireThat(
+            row.assertion === 'explicit' &&
+              (['review-required', 'already-present-text'].includes(row.status) ||
+                independent && row.status === 'comparison-required'),
+            'PASS_EXTRACTION_REVIEW_REQUIRED'
+          );
+          // Exact active text already exists: no overwrite and no new record.
+          // A new operation with a fresh preview obtains a no-change receipt.
+          if (row.status === 'already-present-text') continue;
+          const evidenceSha256 = digest(row.evidence);
+          // Do not silently re-create an older/tombstoned memory from its
+          // former text or source evidence just because active comparison is empty.
+          requireThat(
+            !(independent ? [...state.records, ...additions] : state.records).some((record) =>
+              record.kind === 'memory' && record.status === 'active' &&
+              record.memberId === row.memberId && record.value.category === row.category &&
+              (record.value.text === row.text || record.provenance.evidenceSha256 === evidenceSha256)
+            ),
+            'PASS_EXTRACTION_CONFLICT'
+          );
+          const spec = validateInput({
+            kind: 'memory', memberId: row.memberId,
+            provenance: { source: 'synthetic-fixture', asOf: row.evidence.asOf, evidenceSha256 },
+            // Selection is explicit but a transcript role is not authentication
+            // or proof that an adapter's summary is true. Never promote confidence.
+            value: { category: row.category, confidence: 'unverified', text: row.text }
+          }, state.members);
+          additions.push(makeVersion({ ownerId, input: spec, recordId: randomUUID() }));
+        }
+        // Only the existing mutate/append/readback owns durable writes and
+        // receipts. No archive, proposal payload, action or extra store is saved.
+        return additions;
+      });
+    }
+
+  function rollbackSelectedExtraction(input, independent) {
+      validateMutation(input, ['originalRequest', 'recordIds']);
+      const ids = uniqueIds(input.recordIds);
+      requireThat(ids.length <= MAX_SELECTED_PROPOSALS, 'PASS_SELECTION_REQUIRED');
+      const original = input.originalRequest;
+      // The original receipt stores an action-specific request digest, not raw
+      // extraction input. Bound and verify this caller-retained request rather
+      // than accepting a caller-supplied receipt, arbitrary ID, or action label.
+      const selectedIds = validateExtractionRequest(original, independent);
+      selectedExtractionRows(extractionPreview(readState(), original), selectedIds);
+      return mutate(independent ? 'rollback-independent-extraction' : 'rollback-extraction', clone(input), (state, request) => {
+        const originalRequest = request.originalRequest;
+        const originalReceipt = verifiedReceipt(
+          state,
+          originalRequest.operationId,
+          digest([independent ? 'commit-independent-extraction' : 'commit-extraction', originalRequest])
+        );
+        requireThat(originalReceipt, 'PASS_ROLLBACK_ORIGINAL_UNKNOWN');
+        requireThat(
+          originalReceipt.result === 'committed' &&
+            originalReceipt.generation === originalRequest.expectedGeneration + 1 &&
+            originalReceipt.changes.length > 0 &&
+            originalReceipt.changes.every((change) =>
+              change.kind === 'memory' && change.status === 'active' && change.revision === 1 &&
+              originalRequest.members.includes(change.memberId)
+            ),
+          'PASS_ROLLBACK_INELIGIBLE'
+        );
+        const created = new Map(originalReceipt.changes.map((change) => [change.recordId, change]));
+        const wanted = uniqueIds(request.recordIds);
+        requireThat(wanted.every((id) => created.has(id)), 'PASS_SCOPE_DENIED');
+        return wanted.map((id) => {
+          const change = created.get(id);
+          const prior = headFor(state, id, change.memberId);
+          requireThat(
+            prior.kind === 'memory' && prior.status === 'active' &&
+              prior.revision === change.revision && prior.sha256 === change.sha256,
+            'PASS_RECORD_CONFLICT'
+          );
+          // All records are checked before the existing mutate append. Preserve
+          // old versions and other operations; only add normal tombstones.
+          return makeVersion({ ownerId, input: prior, recordId: id, prior, deleting: true });
+        });
+      });
+    }
 
   return Object.freeze({
     verify() {
@@ -628,98 +750,17 @@ export function openPass(options) {
       return clone(planImport(clone(bundle), readState()).preview);
     },
     commitExtraction(input) {
-      const ids = validateExtractionRequest(input);
-      // Bound and validate supplied archive/proposal data before hashing the
-      // original request. Do not validate eligibility here: exact operation
-      // replay must return its original receipt even after later changes.
-      selectedExtractionRows(extractionPreview(readState(), input), ids);
-      return mutate('commit-extraction', clone(input), (state, request) => {
-        const preview = extractionPreview(state, request);
-        requireThat(preview.sha256 === request.previewSha256, 'PASS_PREVIEW_CHANGED');
-        const selected = selectedExtractionRows(preview, request.selectedCandidateIds);
-        const additions = [];
-        for (const row of selected) {
-          requireThat(
-            row.status !== 'comparison-required' && row.status !== 'duplicate-proposal-text',
-            'PASS_EXTRACTION_CONFLICT'
-          );
-          requireThat(
-            row.assertion === 'explicit' &&
-              ['review-required', 'already-present-text'].includes(row.status),
-            'PASS_EXTRACTION_REVIEW_REQUIRED'
-          );
-          // Exact active text already exists: no overwrite and no new record.
-          // A new operation with a fresh preview obtains a no-change receipt.
-          if (row.status === 'already-present-text') continue;
-          const evidenceSha256 = digest(row.evidence);
-          // Do not silently re-create an older/tombstoned memory from its
-          // former text or source evidence just because active comparison is empty.
-          requireThat(
-            !state.records.some((record) =>
-              record.kind === 'memory' && record.status === 'active' &&
-              record.memberId === row.memberId && record.value.category === row.category &&
-              (record.value.text === row.text || record.provenance.evidenceSha256 === evidenceSha256)
-            ),
-            'PASS_EXTRACTION_CONFLICT'
-          );
-          const spec = validateInput({
-            kind: 'memory', memberId: row.memberId,
-            provenance: { source: 'synthetic-fixture', asOf: row.evidence.asOf, evidenceSha256 },
-            // Selection is explicit but a transcript role is not authentication
-            // or proof that an adapter's summary is true. Never promote confidence.
-            value: { category: row.category, confidence: 'unverified', text: row.text }
-          }, state.members);
-          additions.push(makeVersion({ ownerId, input: spec, recordId: randomUUID() }));
-        }
-        // Only the existing mutate/append/readback owns durable writes and
-        // receipts. No archive, proposal payload, action or extra store is saved.
-        return additions;
-      });
+      return commitSelectedExtraction(input, false);
     },
     rollbackExtraction(input) {
-      validateMutation(input, ['originalRequest', 'recordIds']);
-      const ids = uniqueIds(input.recordIds);
-      requireThat(ids.length <= MAX_SELECTED_PROPOSALS, 'PASS_SELECTION_REQUIRED');
-      const original = input.originalRequest;
-      // The original receipt stores an action-specific request digest, not raw
-      // extraction input. Bound and verify this caller-retained request rather
-      // than accepting a caller-supplied receipt, arbitrary ID, or action label.
-      const selectedIds = validateExtractionRequest(original);
-      selectedExtractionRows(extractionPreview(readState(), original), selectedIds);
-      return mutate('rollback-extraction', clone(input), (state, request) => {
-        const originalRequest = request.originalRequest;
-        const originalReceipt = verifiedReceipt(
-          state,
-          originalRequest.operationId,
-          digest(['commit-extraction', originalRequest])
-        );
-        requireThat(originalReceipt, 'PASS_ROLLBACK_ORIGINAL_UNKNOWN');
-        requireThat(
-          originalReceipt.result === 'committed' &&
-            originalReceipt.generation === originalRequest.expectedGeneration + 1 &&
-            originalReceipt.changes.length > 0 &&
-            originalReceipt.changes.every((change) =>
-              change.kind === 'memory' && change.status === 'active' && change.revision === 1 &&
-              originalRequest.members.includes(change.memberId)
-            ),
-          'PASS_ROLLBACK_INELIGIBLE'
-        );
-        const created = new Map(originalReceipt.changes.map((change) => [change.recordId, change]));
-        const wanted = uniqueIds(request.recordIds);
-        requireThat(wanted.every((id) => created.has(id)), 'PASS_SCOPE_DENIED');
-        return wanted.map((id) => {
-          const change = created.get(id);
-          const prior = headFor(state, id, change.memberId);
-          requireThat(
-            prior.kind === 'memory' && prior.status === 'active' &&
-              prior.revision === change.revision && prior.sha256 === change.sha256,
-            'PASS_RECORD_CONFLICT'
-          );
-          // All records are checked before the existing mutate append. Preserve
-          // old versions and other operations; only add normal tombstones.
-          return makeVersion({ ownerId, input: prior, recordId: id, prior, deleting: true });
-        });
-      });
+      return rollbackSelectedExtraction(input, false);
+    },
+    // Experimental SDK-only opt-in, not part of the existing CLI/MCP contract.
+    commitIndependentExtraction(input) {
+      return commitSelectedExtraction(input, true);
+    },
+    rollbackIndependentExtraction(input) {
+      return rollbackSelectedExtraction(input, true);
     },
     commitImport(input) {
       validateMutation(input, ['bundle', 'previewSha256']);
