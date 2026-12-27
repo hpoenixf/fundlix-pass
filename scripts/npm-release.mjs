@@ -12,6 +12,18 @@ const repository = 'hpoenixf/fundlix-pass';
 const registry = 'https://registry.npmjs.org/';
 const packageUrl = registry + '@fundlix%2fpass';
 const alpha = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-alpha\.(0|[1-9]\d*)$/u;
+const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
+// npm assigned latest to the first, explicitly next-tagged public preview.
+// Bind that historical exception to the already published immutable artifact.
+const bootstrapVersion = '0.1.0-alpha.1';
+const bootstrapIntegrity = 'sha512-jvkcgtbYr1wvDzT252/fmqmfcSNoFauCW9Vo/zOTCkZhMj+8lg4DMr0s+JQ7LWBx/QCU/hbuireZVFlq2DEA1A==';
+const tarballUrl = version => registry+name+'/-/pass-'+version+'.tgz';
+function checkBootstrap(record) {
+  assert.equal(record?.name,name,'Unknown first preview identity');
+  assert.equal(record.version,bootstrapVersion);
+  assert.equal(record.dist?.integrity,bootstrapIntegrity);
+  assert.equal(record.dist?.tarball,tarballUrl(bootstrapVersion));
+}
 const digest = (algorithm, bytes, encoding = 'hex') =>
   createHash(algorithm).update(bytes).digest(encoding);
 const sri = bytes => 'sha512-' + digest('sha512', bytes, 'base64');
@@ -69,7 +81,14 @@ async function meta(request) {
   if (!alpha.test(tags.next ?? '') || !record.versions?.[tags.next])
     throw Error('BOOTSTRAP_REQUIRED: no approved next alpha; first stage must be approved');
   alphaParts(tags.next);
-  assert.ok(!alpha.test(tags.latest ?? ''),'A Pass alpha must not be tagged latest');
+  if(tags.latest === bootstrapVersion) {
+    assert.ok(tags.next === bootstrapVersion || later(tags.next,bootstrapVersion),'Next predates the first preview');
+    checkBootstrap(record.versions[bootstrapVersion]);
+    checkBootstrap(await exactVersion(bootstrapVersion,request));
+  } else if(tags.latest !== undefined) {
+    assert.ok(stable.test(tags.latest) && record.versions[tags.latest]?.name === name &&
+      record.versions[tags.latest]?.version === tags.latest,'Unrecognized latest tag');
+  }
   return record;
 }
 async function exactVersion(version, request) {
@@ -137,7 +156,7 @@ export async function verifyPublic(receipt,output,request=fetch,delay=ms=>new Pr
   assert.equal(record.dist.integrity,receipt.integrity);
   const metadata=await meta(request);
   assert.equal(metadata['dist-tags'].next,receipt.version);
-  const url=registry+name+'/-/pass-'+receipt.version+'.tgz';
+  const url=tarballUrl(receipt.version);
   assert.equal(record.dist.tarball,url);
   const response=await strictRequest(request,url);
   assert.equal(response.status,200,'Public tarball unavailable; rerun consumer only');

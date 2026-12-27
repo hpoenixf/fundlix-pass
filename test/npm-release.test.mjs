@@ -10,6 +10,12 @@ import { workspace } from './fixtures.mjs';
 const name='@fundlix/pass', url='https://registry.npmjs.org/@fundlix%2fpass';
 const version='0.1.0-alpha.2', next='0.1.0-alpha.1';
 const published=installedVersion=>({name,version:installedVersion});
+const bootstrap={...published(next),dist:{
+  integrity:'sha512-jvkcgtbYr1wvDzT252/fmqmfcSNoFauCW9Vo/zOTCkZhMj+8lg4DMr0s+JQ7LWBx/QCU/hbuireZVFlq2DEA1A==',
+  tarball:'https://registry.npmjs.org/@fundlix/pass/-/pass-0.1.0-alpha.1.tgz'
+}};
+const bootstrapMeta=(current=next, historical=bootstrap)=>metadata(
+  {latest:next,next:current},{...(current===next?{}:{[current]:published(current)}),[next]:historical});
 const manifest={name,version,repository:{url:'git+https://github.com/hpoenixf/fundlix-pass.git'},
   private:false,publishConfig:{access:'public',tag:'next',registry:'https://registry.npmjs.org/'},
   files:['src/fixture.mjs']};
@@ -49,6 +55,34 @@ test('initial package absence, placeholder and unapproved next fail closed; no p
   ]) await assert.rejects(eligible(version,request(entries(meta))));
   await assert.rejects(eligible(version,request(new Map([[url,()=>json(403,{error:'auth'})]]))),
     /Unexpected package registry response/);
+});
+
+function bootstrapRequests(meta=bootstrapMeta(), historical=bootstrap, exact=absent()){
+  return new Map([...entries(meta,exact),[url+'/'+next,()=>json(200,historical)]]);
+}
+test('historical first-alpha latest allows exact current readback and a strictly newer next; no other prerelease or unknown history accepted',async()=>{
+  assert.equal(await eligible(next,request(bootstrapRequests())),false);
+  assert.equal(await eligible(version,request(bootstrapRequests())),true);
+  assert.equal(await eligible(version,request(bootstrapRequests(bootstrapMeta(version),bootstrap,()=>json(200,published(version))))),false);
+  for(const wrong of [
+    {...bootstrap,name:'@fundlix/data'},
+    {...bootstrap,version:'0.1.0-alpha.0'},
+    {...bootstrap,dist:{...bootstrap.dist,integrity:'sha512-wrong'}},
+    {...bootstrap,dist:{...bootstrap.dist,tarball:'https://registry.npmjs.org/@fundlix/pass/-/pass-0.1.0-alpha.0.tgz'}}
+  ]){
+    await assert.rejects(eligible(version,request(bootstrapRequests(bootstrapMeta(next,wrong)))));
+    await assert.rejects(eligible(version,request(bootstrapRequests(bootstrapMeta(),wrong))));
+  }
+  for(const latest of [version,'0.1.0-beta.1','0.0.0-stage','not-a-version']){
+    const meta=metadata({next,latest},{[next]:bootstrap,[latest]:published(latest)});
+    await assert.rejects(eligible(version,request(bootstrapRequests(meta))));
+  }
+  await assert.rejects(eligible(version,request(bootstrapRequests(bootstrapMeta('0.1.0-alpha.0')))),/predates/);
+  const stableLatest=metadata({next,latest:'0.1.0'},{[next]:bootstrap,'0.1.0':published('0.1.0')});
+  assert.equal(await eligible(version,request(entries(stableLatest))),true);
+  await assert.rejects(eligible(version,request(entries(metadata({next,latest:'0.1.0'})))));
+  const missing=bootstrapRequests();missing.set(url+'/'+next,absent(next));
+  await assert.rejects(eligible(version,request(missing)));
 });
 
 test('only a newer alpha with exact version-specific absence is eligible; existing version never uploads',async()=>{
@@ -91,9 +125,9 @@ test('retained tested archive is exact by digest, commit and allowlist; refuse r
 test('public consumer accepts only exact bytes, version, next and integrity; no fallback',async t=>{
   const a=archive(t), target='https://registry.npmjs.org/@fundlix/pass/-/pass-'+version+'.tgz';
   const exact={name,version,dist:{integrity:a.receipt.integrity,tarball:target}};
-  const publicMeta=metadata({next:version},{[version]:published(version)});
+  const publicMeta=bootstrapMeta(version);
   const requests=(record=exact,body=a.bytes,meta=publicMeta)=>new Map([
-    [url+'/'+version,()=>json(200,record)],[url,()=>json(200,meta)],[target,()=>new Response(body)]
+    [url+'/'+version,()=>json(200,record)],[url,()=>json(200,meta)],[url+'/'+next,()=>json(200,bootstrap)],[target,()=>new Response(body)]
   ]);
   const output=join(a.root,'public.tgz');
   await verifyPublic(a.receipt,output,request(requests()));
@@ -101,7 +135,9 @@ test('public consumer accepts only exact bytes, version, next and integrity; no 
   for(const [label,map] of [
     ['integrity',requests({...exact,dist:{...exact.dist,integrity:'sha512-wrong'}})],
     ['different-bytes',requests(exact,Buffer.from('different'))],
-    ['wrong-tag',requests(exact,a.bytes,metadata())],
+    ['wrong-tag',requests(exact,a.bytes,bootstrapMeta())],
+    ['moved-latest',requests(exact,a.bytes,metadata({latest:version,next:version},{[version]:published(version)}))],
+    ['wrong-history',requests(exact,a.bytes,bootstrapMeta(version,{...bootstrap,dist:{...bootstrap.dist,integrity:'sha512-wrong'}}))],
     ['redirect-destination',requests({...exact,dist:{...exact.dist,tarball:'https://example.org/bad.tgz'}})]
   ]) {
     const path=join(a.root,label+'.tgz');
