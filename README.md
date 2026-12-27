@@ -8,7 +8,9 @@
 
 Fundlix Pass is an independent, local-first Personal Data Passport. Memories, household financial records and insurance records belong to their owner, not a particular model or Agent. Passwords and credentials are a separate, privileged security domain.
 
-**Current status / 当前状态:** Experimental, synthetic-only P0 candidate / 实验版本，仅合成数据。 The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. This candidate also includes a read-only synthetic conversation extraction preview, a one-record local stdio MCP adapter, and explicitly selected synthetic memory briefings for manual cross-Agent handoff. MIT-licensed source; `0.1.0-alpha.1` is a public **synthetic preview** candidate for the npm `next` tag, not a stable or production release. Publication is not claimed until independently verified. No production vault, real personal-data mode, remote sync backend or Agent integration yet.
+**Current status / 当前状态:** Published experimental alpha, synthetic-only / 已发布 alpha 实验预览，仅合成数据。 The independent record and portable synchronization paths have synthetic local tests; security review and real key management are not complete. The preview includes read-only synthetic conversation extraction, a one-record local stdio MCP adapter, and explicitly selected synthetic memory briefings for manual cross-Agent handoff. MIT-licensed source; [`0.1.0-alpha.1`](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.1) is publicly available on npm `next`, with independently verified registry artifact integrity, a clean cold installation, and synthetic SDK, CLI and stdio MCP execution. The initial publication also points `latest` at this alpha; that does not make it a stable or production release. No production vault, real personal-data mode, remote sync backend or Agent integration yet.
+
+**npm 首版已公开：** `0.1.0-alpha.1` 已发布到 `next`，官方制品完整性、匿名冷安装及 SDK、CLI、stdio MCP 的合成入口已独立核验。首发时 `latest` 也指向该 alpha，但这不代表稳定或生产可用。真实个人资料、凭据保护和生产安全尚未完成资格验收。
 
 **Safety / 安全限制:** The mandatory synthetic mode and fixture labels are not a personal-data classifier. Do not supply actual names, private memories or conversations, passwords, keys, financial records, authentic bills or policies, even by relabeling them as fixtures. The CLI and MCP use a publicly derivable demonstration key with **no real confidentiality guarantee**. The SDK's injectable fixture key provider is not qualified for real-data protection.
 
@@ -24,10 +26,12 @@ The source-checkout commands below and the installed synthetic preview use the s
 
 ### npm preview / npm 实验预览
 
-After the exact version is publicly verified, install it in a new empty consumer project. Do not install an npm staging placeholder or rely on an unverified `latest` tag. 本版只在 `next` 通道交付；真实公开版本核验后再使用以下命令，不代表生产可用。
+Install the verified public alpha in a new empty local consumer project. Pin the exact version; do not use an npm staging placeholder or treat `latest` as a stable release. Only use invented synthetic data, never real personal data or credentials.
+
+在新的空本地项目安装已经公开并核验的 alpha，固定确切版本；不要使用 npm 暂存占位版本，也不要把 `latest` 当成稳定版。仅限虚构合成数据，禁止真实资料和凭据，不代表生产可用。
 
 ```sh
-npm install --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.1
+npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.1
 ./node_modules/.bin/fundlix-pass --help
 ```
 
