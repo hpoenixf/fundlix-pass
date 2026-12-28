@@ -4,6 +4,9 @@
 personal records, credentials or human passwords. Not exposed in npm, SDK
 exports, CLI, MCP or a service. The initial alpha artifact remains unchanged.
 The experiment does not perform OCR, extraction or validate financial truth.
+This page describes the v1 caller-retained packet contract. The explicit
+[source-only v2 association experiment](financial-link-v2-contract-draft.md)
+qualifies a separate, selected metadata-only cold recovery path.
 
 The original-byte SHA-256 and reviewed transcript SHA-256 identify different
 objects. Neither asserts that a transcript came from a PDF, that a document

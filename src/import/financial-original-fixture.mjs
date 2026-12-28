@@ -122,3 +122,46 @@ export function recoverOriginalFixtureReceipt(options, request) {
 export function readOriginalFixture(options, request) {
   return payload(readSelected(options, selected(options, request, 'read-original')));
 }
+
+
+// Source-only v2 composition helper. The existing v1 adapter always rejects
+// append generations. V2 deliberately accepts just one metadata-only delta,
+// capturing the original only from the same authenticated chain read.
+export function originalFixtureAssociationStorageV2(options, locator, validateAssociation) {
+  checkedOptions(options);
+  checkedLocator(locator, options);
+  const chosen = structuredClone(locator);
+  const v1 = storageOptions(options);
+  let original;
+  const storage = generations({ ...v1, validateState(state, prior) {
+    if (prior === null) {
+      v1.validateState(state, prior);
+      requireThat(same(state.locator, chosen), 'PASS_DOCUMENT_ARCHIVE_CONFLICT');
+      original = state;
+      return;
+    }
+    exact(state, ['schemaVersion', 'mode', 'ownerId', 'generation', 'previousFileSha256',
+      'locator', 'packet', 'record', 'receiptSha256'], 'PASS_INTEGRITY');
+    requireThat(state.schemaVersion === 'fundlix-pass-original-fixture-association@2' &&
+      state.mode === 'synthetic' && state.ownerId === options.ownerId &&
+      state.generation === 1 && prior.generation === 0 && hash(state.previousFileSha256) &&
+      same(state.locator, chosen) && same(state.locator, prior.locator) &&
+      hash(state.receiptSha256), 'PASS_INTEGRITY');
+    validateAssociation(state);
+  } });
+  return {
+    read() {
+      original = null;
+      try {
+        const latest = storage.read({ durable: true });
+        const authenticated = original;
+        requireThat(authenticated !== null, 'PASS_INTEGRITY');
+        return { latest, receipt: receipt(authenticated),
+          readOriginal: () => payload(authenticated) };
+      } finally {
+        original = null;
+      }
+    },
+    append: storage.append
+  };
+}
