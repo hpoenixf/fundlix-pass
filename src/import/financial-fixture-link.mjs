@@ -205,3 +205,12 @@ export function readOriginalFixtureV2(archive, selection) {
   const storage = originalFixtureAssociationStorageV2(archive, selection.locator, associationState);
   return storage.read().readOriginal();
 }
+
+// Explicit metadata-only receipt read for a selected v2 original. Link
+// qualification against ordinary facts remains a separate operation above.
+export function recoverOriginalFixtureReceiptV2(archive, selection) {
+  exact(selection, ['operation', 'locator'], 'PASS_SELECTION_REQUIRED');
+  requireThat(selection.operation === 'recover-receipt-v2', 'PASS_SELECTION_REQUIRED');
+  const storage = originalFixtureAssociationStorageV2(archive, selection.locator, associationState);
+  return structuredClone(storage.read().receipt);
+}
