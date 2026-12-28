@@ -58,7 +58,22 @@ const script=`
      fs.fsyncSync=(fd)=>{if(linked && fs.fstatSync(fd).isDirectory())throw Error('fixture interruption');sync(fd);};
      syncBuiltinESMExports();
    }
-   if(action==='recover'){
+   if(action==='replace-after-sync'||action==='read-replace-after-sync'){
+     const sync=fs.fsyncSync;
+     let replaced=false;
+     fs.fsyncSync=(fd)=>{
+       sync(fd);
+       if(!replaced&&fs.fstatSync(fd).isDirectory()){
+         replaced=true;
+         fs.renameSync(vault,options.directory+'/protected-fixture-key.sealed');
+       }
+     };
+     syncBuiltinESMExports();
+   }
+   if(action==='read-replace-after-sync'){
+     readProtectedFixtureEnvelope(options,selection,material);
+     console.log(JSON.stringify({status:'read-back'}));
+   }else if(action==='recover'){
      const encrypted=readProtectedFixtureEnvelope(options,selection,material);
      const {directory:_,...binding}=options;
      session=createProtectedFixtureSession(binding,encrypted);session.unlock(material);
@@ -206,4 +221,27 @@ test('a real key-envelope link with a lost acknowledgement is unknown, not safel
   reject(()=>persistProtectedFixtureEnvelope(f.options,select(another),another,f.material),'PASS_KEY_ENVELOPE_CONFLICT');
   assert.deepEqual(readProtectedFixtureEnvelope(f.options,f.selection,f.material),f.envelope);
   assert.deepEqual(fileSnapshot(f.directory),before);
+});
+
+
+test('named encrypted envelope replaced during directory synchronization is not acknowledged',t=>{
+  for(const [action,existing,identical] of [
+    ['replace-after-sync',false,false],
+    ['replace-after-sync',true,true],
+    ['read-replace-after-sync',true,false]
+  ]){
+    const f=fixture(t);
+    const another=identical?f.envelope:createProtectedFixtureEnvelope(f.binding,f.material);
+    const replacement=join(f.root,'replacement.sealed');
+    writeFileSync(replacement,another,{mode:0o600});
+    if(existing)persistProtectedFixtureEnvelope(f.options,f.selection,f.envelope,f.material);
+    const result=child(f,action,f.envelope,[replacement]);
+    assert.equal(result.status,1,result.stderr);
+    assert.equal(result.stdout,'');
+    assert.deepEqual(JSON.parse(result.stderr),{code:'PASS_OUTCOME_UNKNOWN'});
+    assert.deepEqual(readdirSync(f.directory),[NAME]);
+    assert.deepEqual(readFileSync(join(f.directory,NAME)),another);
+    if(!identical)reject(()=>readProtectedFixtureEnvelope(f.options,f.selection,f.material),'PASS_KEY_ENVELOPE_CONFLICT');
+    assert.deepEqual(readProtectedFixtureEnvelope(f.options,select(another),f.material),another);
+  }
 });
