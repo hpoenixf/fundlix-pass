@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, readFileSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { openPass } from '../src/service/pass.mjs';
@@ -39,6 +39,7 @@ test('durable receipt refuses a different valid generation substituted during di
   const f=fixture(t);
   const copy=join(f.root,'backup');
   cpSync(f.options.directory,copy,{recursive:true,preserveTimestamps:true});
+  chmodSync(copy,0o700);
   const retained=f.pass.create(newRequest(0,'fixture-receipt',memory('fixture: first garden')));
   const divergent=openPass({...f.options,directory:copy}).create(newRequest(0,'fixture-receipt',memory('fixture: second garden')));
   assert.notEqual(divergent.requestSha256,retained.requestSha256);
@@ -74,6 +75,7 @@ test('durable receipt allows a legitimate extension without invalidating the com
   const retained=f.pass.create(newRequest(0,'fixture-receipt',memory()));
   const copy=join(f.root,'backup');
   cpSync(f.options.directory,copy,{recursive:true,preserveTimestamps:true});
+  chmodSync(copy,0o700);
   const extension=openPass({...f.options,directory:copy}).create(
     newRequest(1,'fixture-extension',memory('fixture: second garden')));
   const replacement=join(copy,'generation-000002.sealed');
