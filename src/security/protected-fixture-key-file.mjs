@@ -57,6 +57,14 @@ function privateDirectory(path) {
   }
 }
 
+// The private directory alone does not establish that the name still refers to
+// the opened envelope. Link-count changes from an identical concurrent writer
+// are harmless; compare stable identity, content metadata and permissions.
+function sameEnvelopeFile(a, b) {
+  return b.isFile() && a.dev === b.dev && a.ino === b.ino && a.uid === b.uid &&
+    a.mode === b.mode && a.size === b.size && a.mtimeNs === b.mtimeNs;
+}
+
 function readEnvelope(directory, allowMissing = false) {
   let fd;
   directory.check();
@@ -68,20 +76,22 @@ function readEnvelope(directory, allowMissing = false) {
       if (allowMissing && error?.code === 'ENOENT') { directory.check(); return null; }
       throw error;
     }
-    const s = fstatSync(fd);
-    requireThat(s.isFile() && s.uid === process.getuid() && (s.mode & 0o7777) === 0o600 &&
-      s.size > 0 && s.size <= MAX, 'PASS_UNSAFE_STORAGE');
-    const buf = Buffer.alloc(s.size + 1);
+    const s = fstatSync(fd, { bigint: true });
+    requireThat(s.isFile() && s.uid === BigInt(process.getuid()) && (s.mode & 0o7777n) === 0o600n &&
+      s.size > 0n && s.size <= BigInt(MAX), 'PASS_UNSAFE_STORAGE');
+    const buf = Buffer.alloc(Number(s.size) + 1);
     let n = 0;
     while (n < buf.length) {
       const count = readSync(fd, buf, n, buf.length - n, null);
       if (!count) break;
       n += count;
     }
-    const after = fstatSync(fd);
-    requireThat(n === s.size && after.size === s.size && after.mtimeMs === s.mtimeMs, 'PASS_INTEGRITY');
+    const after = fstatSync(fd, { bigint: true });
+    const named = lstatSync(join(directory.directory, NAME), { bigint: true });
+    requireThat(n === Number(s.size) && sameEnvelopeFile(s, after) &&
+      sameEnvelopeFile(s, named), 'PASS_INTEGRITY');
     directory.check();
-    return buf.subarray(0, n);
+    return { bytes: buf.subarray(0, n), identity: s };
   } catch (error) {
     fail(publicCode(error, 'PASS_STORAGE_UNAVAILABLE'));
   } finally {
@@ -90,12 +100,16 @@ function readEnvelope(directory, allowMissing = false) {
 }
 
 function checkedRead(directory, binding, selection, fixtureMaterial) {
-  const bytes = readEnvelope(directory);
+  const { bytes, identity } = readEnvelope(directory);
   validateEnvelope(binding, selection, bytes, fixtureMaterial);
   // A visible entry is not a durable receipt until the selected directory is
   // independently synchronized, including recovery of an unknown publication.
-  try { directory.check(); fsyncSync(directory.fd); directory.check(); }
-  catch { fail('PASS_OUTCOME_UNKNOWN'); }
+  try {
+    directory.check(); fsyncSync(directory.fd); directory.check();
+    const current = readEnvelope(directory);
+    requireThat(sameEnvelopeFile(identity, current.identity) && current.bytes.equals(bytes),
+      'PASS_OUTCOME_UNKNOWN');
+  } catch { fail('PASS_OUTCOME_UNKNOWN'); }
   return bytes;
 }
 
