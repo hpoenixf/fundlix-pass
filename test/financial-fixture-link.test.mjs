@@ -1,14 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { cpSync, chmodSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { digest, sha256 } from '../src/core/codec.mjs';
+import { canonical, digest, sha256 } from '../src/core/codec.mjs';
 import { initPass, openPass } from '../src/service/pass.mjs';
 import { createProtectedFixtureEnvelope, createProtectedFixtureSession } from '../src/security/protected-fixture-provider.mjs';
-import { archiveOriginalFixture } from '../src/import/financial-original-fixture.mjs';
+import { archiveOriginalFixture, recoverOriginalFixtureReceipt } from '../src/import/financial-original-fixture.mjs';
+import { seal, unseal } from '../src/security/sealed.mjs';
+import * as v2 from '../src/import/financial-fixture-link.mjs';
 import { previewOriginalFixtureLink, prepareConfirmedOriginalFixtureLink, verifyOriginalFixtureLink } from '../src/import/financial-fixture-link.mjs';
 import { owner, member, other, read, workspace } from './fixtures.mjs';
 
@@ -174,4 +178,182 @@ test('wrong hashes, scope, candidate, receipt and absent archive cannot create v
   // Previously confirmed fact remains independently committed. No cross-store
   // rollback or automatic retry is fabricated, and no verified link returns.
   assert.equal(second.pass.verify().active,1);
+});
+
+
+test('explicit v2 retains only confirmed link metadata and cold-recovers without a caller-held review packet',t=>{
+  const f=setup(t), beforeArchive=snapshot(f.archive.directory);
+  const draft=f.preview(), {packet,request}=f.confirm({reviewSha256:draft.reviewSha256});
+  const factReceipt=f.pass.create(request), fact=factReceipt.changes[0];
+  const expected=verifyOriginalFixtureLink(f.pass,f.archive,selected(packet));
+  const beforeFacts=snapshot(f.vault.directory);
+  const select={locator:f.locator,recordId:fact.recordId,expectedSha256:fact.sha256};
+  const retain={operation:'retain-link-v2',...select,packet};
+  const recover={operation:'recover-link-v2',...select};
+  const originalFile=join(f.archive.directory,'generation-000000.sealed');
+  const originalCiphertext=readFileSync(originalFile);
+
+  assert.equal(typeof v2.retainOriginalFixtureLinkV2,'function');
+  reject(()=>v2.recoverOriginalFixtureLinkV2(f.pass,f.archive,recover),'PASS_LINK_UNKNOWN');
+  reject(()=>v2.retainOriginalFixtureLinkV2(f.pass,f.archive,{...retain,expectedSha256:'0'.repeat(64)}),'PASS_RECORD_CONFLICT');
+  reject(()=>v2.retainOriginalFixtureLinkV2(f.pass,f.archive,{...retain,locator:{...f.locator,memberId:other}}),'PASS_SCOPE_DENIED');
+  reject(()=>v2.retainOriginalFixtureLinkV2(f.pass,f.archive,{...retain,locator:{...f.locator,ownerId:'fixture-owner-other'}}),'PASS_SCOPE_DENIED');
+  reject(()=>v2.retainOriginalFixtureLinkV2(f.pass,f.archive,{...retain,packet:{...packet,reviewSha256:'0'.repeat(64)}}),'PASS_LINK_INVALID');
+  assert.deepEqual(snapshot(f.archive.directory),beforeArchive);
+  assert.deepEqual(snapshot(f.vault.directory),beforeFacts);
+  assert.deepEqual(v2.retainOriginalFixtureLinkV2(f.pass,f.archive,retain),expected);
+  const after=snapshot(f.archive.directory);
+  assert.deepEqual(after.map(x=>x.name),['generation-000000.sealed','generation-000001.sealed']);
+  assert.deepEqual(readFileSync(originalFile),originalCiphertext);
+  const association=unseal(readFileSync(join(f.archive.directory,'generation-000001.sealed')),f.archive);
+  assert.equal(association.schemaVersion,'fundlix-pass-original-fixture-association@2');
+  assert.equal(association.previousFileSha256,sha256(originalCiphertext));
+  assert.equal(Object.hasOwn(association,'bytesBase64'),false);
+  assert.equal(JSON.stringify(association).includes(f.original.toString('base64')),false);
+  assert.equal(JSON.stringify(association).includes('independent original marker'),false);
+  assert.equal(JSON.stringify(association).includes('supplied by reviewer'),false);
+  assert.deepEqual(v2.retainOriginalFixtureLinkV2(f.pass,f.archive,retain),expected);
+  assert.deepEqual(v2.recoverOriginalFixtureLinkV2(f.pass,f.archive,recover),expected);
+  assert.deepEqual(v2.readOriginalFixtureV2(f.archive,{operation:'read-original-v2',locator:f.locator}),f.original);
+  reject(()=>recoverOriginalFixtureReceipt(f.archive,{operation:'recover-receipt',locator:f.locator}),'PASS_INTEGRITY');
+  assert.deepEqual(snapshot(f.archive.directory),after);
+  assert.deepEqual(snapshot(f.vault.directory),beforeFacts);
+  const exported=f.pass.exportRecords({members:[member],recordIds:[fact.recordId]});
+  assert.equal(JSON.stringify(exported).includes(f.locator.contentSha256),false);
+
+  const coldVault=join(f.root,'cold-v2-facts'), coldArchive=join(f.root,'cold-v2-archive'), key=join(f.root,'cold-v2-key');
+  for(const [from,to] of [[f.vault.directory,coldVault],[f.archive.directory,coldArchive]]){
+    mkdirSync(to,{mode:0o700});cpSync(from,to,{recursive:true});chmodSync(to,0o700);
+  }
+  writeFileSync(key,f.envelope,{mode:0o600,flag:'wx'});
+  const script=`
+    import {readFileSync} from 'node:fs';
+    import {createProtectedFixtureSession} from ${JSON.stringify(pathToFileURL(resolve('src/security/protected-fixture-provider.mjs')).href)};
+    import {openPass} from ${JSON.stringify(pathToFileURL(resolve('src/service/pass.mjs')).href)};
+    import {recoverOriginalFixtureLinkV2,readOriginalFixtureV2} from ${JSON.stringify(pathToFileURL(resolve('src/import/financial-fixture-link.mjs')).href)};
+    import {digest,sha256} from ${JSON.stringify(pathToFileURL(resolve('src/core/codec.mjs')).href)};
+    const [vault,archive,key,bindingJSON,selectorJSON]=process.argv.slice(1);
+    const binding=JSON.parse(bindingJSON), selector=JSON.parse(selectorJSON);
+    const chunks=[];for await(const part of process.stdin)chunks.push(part);
+    const material=Buffer.concat(chunks);for(const part of chunks)part.fill(0);
+    const session=createProtectedFixtureSession(binding,readFileSync(key));
+    let bytes;
+    try {
+      session.unlock(material);
+      const common={...binding,keyProvider:session.keyProvider},raw={...common,memberId:selector.locator.memberId,directory:archive};
+      const pass=openPass({...common,directory:vault});
+      const link=recoverOriginalFixtureLinkV2(pass,raw,selector);
+      bytes=readOriginalFixtureV2(raw,{operation:'read-original-v2',locator:selector.locator});
+      console.log(digest([link,sha256(bytes),bytes.length]));
+    } catch(error) { console.error(JSON.stringify({code:error.code}));process.exitCode=1; }
+    finally{material.fill(0);bytes?.fill(0);session.lock();}`;
+  f.session.lock();
+  const result=spawnSync(process.execPath,['--input-type=module','-e',script,coldVault,coldArchive,key,JSON.stringify(f.binding),JSON.stringify(recover)],
+    {input:f.material,encoding:'utf8',timeout:10000});
+  assert.equal(result.status,0,result.stderr);
+  assert.equal(result.stdout.trim(),digest([expected,sha256(f.original),f.original.length]));
+  assert.equal(result.stderr,'');
+  assert.deepEqual(snapshot(coldArchive),after);
+  assert.deepEqual(snapshot(coldVault),beforeFacts);
+  f.session.unlock(f.material);
+
+  // A corrupted delta denies both qualification and raw reads; restoring
+  // an authenticated old prefix is still not evidence of retained linkage.
+  const copiedLink=join(coldArchive,'generation-000001.sealed'), intact=readFileSync(copiedLink);
+  const bad=JSON.parse(intact), tag=Buffer.from(bad.tag,'base64');
+  tag[0]^=1;bad.tag=tag.toString('base64');
+  writeFileSync(copiedLink,canonical(bad)+'\n');
+  reject(()=>v2.recoverOriginalFixtureLinkV2(f.pass,{...f.archive,directory:coldArchive},recover),'PASS_INTEGRITY');
+  reject(()=>v2.readOriginalFixtureV2({...f.archive,directory:coldArchive},
+    {operation:'read-original-v2',locator:f.locator}),'PASS_INTEGRITY');
+  writeFileSync(copiedLink,seal({...association,receiptSha256:'0'.repeat(64)},f.archive));
+  reject(()=>v2.recoverOriginalFixtureLinkV2(f.pass,{...f.archive,directory:coldArchive},recover),'PASS_LINK_INVALID');
+  writeFileSync(copiedLink,intact);
+  reject(()=>v2.recoverOriginalFixtureLinkV2(f.pass,{...f.archive,keyProvider:()=>null},recover),'PASS_KEY_UNAVAILABLE');
+  const wrongKey=randomBytes(32);
+  try { reject(()=>v2.recoverOriginalFixtureLinkV2(f.pass,{...f.archive,keyProvider:()=>wrongKey},recover),'PASS_INTEGRITY'); }
+  finally { wrongKey.fill(0); }
+  // An authenticated old prefix is not proof of retention, and a corrected
+  // fact cannot be silently associated with the originally confirmed revision.
+  renameSync(copiedLink,join(f.root,'held-v2.sealed'));
+  reject(()=>v2.recoverOriginalFixtureLinkV2(f.pass,{...f.archive,directory:coldArchive},recover),'PASS_LINK_UNKNOWN');
+  assert.deepEqual(v2.readOriginalFixtureV2({...f.archive,directory:coldArchive},
+    {operation:'read-original-v2',locator:f.locator}),f.original);
+  const record=f.pass.read(read(fact.recordId));
+  f.pass.update({operationId:'correct-v2-fact',expectedGeneration:f.pass.verify().generation,
+    recordId:fact.recordId,expectedSha256:record.sha256,input:{...request.input,value:{...request.input.value,amountMinor:'1235'}}});
+  reject(()=>v2.recoverOriginalFixtureLinkV2(f.pass,f.archive,recover),'PASS_RECORD_CONFLICT');
+  assert.deepEqual(snapshot(f.archive.directory),after);
+});
+
+
+test('v2 lost publication acknowledgement recovers the exact association; a different committed packet never overwrites',t=>{
+  const f=setup(t);
+  const draft=f.preview(), {packet,request}=f.confirm({reviewSha256:draft.reviewSha256});
+  const first=f.pass.create(request).changes[0];
+  const wanted=verifyOriginalFixtureLink(f.pass,f.archive,selected(packet));
+  const selector={locator:f.locator,recordId:first.recordId,expectedSha256:first.sha256};
+  const retain={operation:'retain-link-v2',...selector,packet}, recover={operation:'recover-link-v2',...selector};
+  const original=snapshot(f.archive.directory);
+  const link=fs.linkSync;
+  let published=false;
+  fs.linkSync=(from,to)=>{
+    const result=link(from,to);
+    if(to===join(f.archive.directory,'generation-000001.sealed')){
+      published=true;
+      throw Object.assign(Error('fixture lost link acknowledgement'),{code:'EIO'});
+    }
+    return result;
+  };
+  syncBuiltinESMExports();
+  try{reject(()=>v2.retainOriginalFixtureLinkV2(f.pass,f.archive,retain),'PASS_OUTCOME_UNKNOWN');}
+  finally{fs.linkSync=link;syncBuiltinESMExports();}
+  assert.equal(published,true);
+  const after=snapshot(f.archive.directory);
+  assert.deepEqual(after[0],original[0]);
+  assert.equal(after.length,2);
+  assert.deepEqual(v2.recoverOriginalFixtureLinkV2(f.pass,f.archive,recover),wanted);
+  assert.deepEqual(v2.retainOriginalFixtureLinkV2(f.pass,f.archive,retain),wanted);
+
+  // A second genuinely committed selected fact for the same invented original
+  // is valid under v1 review while v2 only retains its single chosen association.
+  // Use a separate transcript/candidate with a distinct evidence anchor/amount.
+  const pages=[{page:1,lines:['fixture: contribution CNY 12.35 independently reviewed']}];
+  const document={...f.document,pages,contentSha256:digest(pages)};
+  const extraction={...f.extraction,contentSha256:document.contentSha256,
+    rows:[{...f.extraction.rows[0],value:{...f.extraction.rows[0].value,amountMinor:'1235'}}]};
+  // V1 intentionally cannot verify its raw archive once v2 is present, so
+  // prepare the independent committed comparison from the intact gen0 copy.
+  const beforeArchive=join(f.root,'comparison-v1');
+  mkdirSync(beforeArchive,{mode:0o700});
+  writeFileSync(join(beforeArchive,'generation-000000.sealed'),
+    readFileSync(join(f.archive.directory,'generation-000000.sealed')),{mode:0o600,flag:'wx'});
+  const oldArchive={...f.archive,directory:beforeArchive};
+  const args=[f.pass,oldArchive,f.scope,document,extraction,f.locator,f.candidateId];
+  const comparison=previewOriginalFixtureLink(...args);
+  const alternate=prepareConfirmedOriginalFixtureLink(...args,{reviewSha256:comparison.reviewSha256});
+  const second=f.pass.create(alternate.request).changes[0];
+  assert.equal(verifyOriginalFixtureLink(f.pass,oldArchive,selected(alternate.packet)).record.recordId,second.recordId);
+  const factBefore=snapshot(f.vault.directory);
+  reject(()=>v2.retainOriginalFixtureLinkV2(f.pass,f.archive,{operation:'retain-link-v2',locator:f.locator,
+    recordId:second.recordId,expectedSha256:second.sha256,packet:alternate.packet}),'PASS_LINK_CONFLICT');
+  assert.deepEqual(v2.recoverOriginalFixtureLinkV2(f.pass,f.archive,recover),wanted);
+  assert.deepEqual(snapshot(f.archive.directory),after);
+  assert.deepEqual(snapshot(f.vault.directory),factBefore);
+});
+
+test('v2 rejects an unbounded candidate identifier even with a matching synthetic ordinary receipt',t=>{
+  const f=setup(t), prior=f.preview();
+  const review={...prior.review,candidateId:{label:'fixture: unexpected identifier shape'}};
+  const reviewSha256=digest(review), packet={...prior,review,reviewSha256};
+  // A trusted caller can fabricate an ordinary create identity. The old
+  // verifier proves correspondence, not authentic candidate-review authority.
+  const ordinary=f.pass.create({operationId:reviewSha256,
+    expectedGeneration:review.expectedGeneration,input:packet.input});
+  const fact=ordinary.changes[0], old=snapshot(f.archive.directory), records=snapshot(f.vault.directory);
+  assert.equal(verifyOriginalFixtureLink(f.pass,f.archive,selected(packet)).status,'confirmed-fixture-link');
+  reject(()=>v2.retainOriginalFixtureLinkV2(f.pass,f.archive,{operation:'retain-link-v2',
+    locator:f.locator,recordId:fact.recordId,expectedSha256:fact.sha256,packet}),'PASS_LINK_INVALID');
+  assert.deepEqual(snapshot(f.archive.directory),old);
+  assert.deepEqual(snapshot(f.vault.directory),records);
 });
