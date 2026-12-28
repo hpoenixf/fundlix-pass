@@ -1,6 +1,6 @@
 // Source-only experiment for invented fixture data. Not a password manager,
 // production KDF recommendation, system keychain, or published SDK export.
-import { randomBytes, scryptSync } from 'node:crypto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { canonical, exact, parseJson, requireThat } from '../core/codec.mjs';
 import { ownerIdValid } from '../domain/records.mjs';
 import { keyIdValid, seal, unseal } from './sealed.mjs';
@@ -25,28 +25,58 @@ function decode(value, size) {
   return bytes;
 }
 
+function validateMaterial(material) {
+  requireThat(material instanceof Uint8Array && material.byteLength === 32, 'PASS_KEY_UNAVAILABLE');
+}
+
 function derive(material, salt) {
   // This format accepts generated, high-entropy 32-byte fixture material,
   // not a human password. Fix the experimental v1 parameters; never take
   // cost parameters from untrusted envelopes.
-  requireThat(material instanceof Uint8Array && material.byteLength === 32, 'PASS_KEY_UNAVAILABLE');
+  validateMaterial(material);
   return scryptSync(material, salt, 32, { N: 16384, r: 8, p: 1, maxmem: 32 * 1024 * 1024 });
 }
 
-export function createProtectedFixtureEnvelope(options, fixtureUnlockMaterial) {
-  const { ownerId, keyId } = binding(options);
+// Preserve the existing format; only the salt, nonce and wrapping key change.
+function wrapFixtureDataKey({ ownerId, keyId }, fixtureUnlockMaterial, dataKey) {
   const salt = randomBytes(16);
   const wrapper = derive(fixtureUnlockMaterial, salt);
-  let dataKey;
   try {
-    dataKey = randomBytes(32);
     const wrapped = seal({ schemaVersion: SCHEMA, dataKey: dataKey.toString('base64') },
       { ownerId, keyId, keyProvider: () => wrapper });
     return Buffer.from(canonical({ schemaVersion: SCHEMA, salt: salt.toString('base64'),
       envelope: wrapped.toString('base64') }) + '\n');
   } finally {
-    dataKey?.fill(0);
     wrapper.fill(0);
+  }
+}
+
+export function createProtectedFixtureEnvelope(options, fixtureUnlockMaterial) {
+  const bound = binding(options);
+  validateMaterial(fixtureUnlockMaterial);
+  const dataKey = randomBytes(32);
+  try {
+    return wrapFixtureDataKey(bound, fixtureUnlockMaterial, dataKey);
+  } finally {
+    dataKey.fill(0);
+  }
+}
+
+// Source-only rewrap of one explicitly supplied authenticated fixture envelope.
+// Never change the DEK, owner or key ID; return encrypted bytes only. No paths,
+// writes, automatic activation or invalidation of any prior copy.
+export function rewrapProtectedFixtureEnvelope(options, encryptedFixtureBytes,
+  oldMaterial, newMaterial) {
+  const bound = binding(options);
+  validateMaterial(oldMaterial);
+  validateMaterial(newMaterial);
+  requireThat(!timingSafeEqual(oldMaterial, newMaterial), 'PASS_INVALID_OPERATION');
+  const session = createProtectedFixtureSession(options, encryptedFixtureBytes);
+  try {
+    session.unlock(oldMaterial);
+    return wrapFixtureDataKey(bound, newMaterial, session.keyProvider(bound));
+  } finally {
+    session.lock();
   }
 }
 

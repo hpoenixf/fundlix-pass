@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { canonical, digest, sha256 } from '../src/core/codec.mjs';
 import { initPass, openPass } from '../src/service/pass.mjs';
-import { createProtectedFixtureEnvelope, createProtectedFixtureSession } from '../src/security/protected-fixture-provider.mjs';
+import { createProtectedFixtureEnvelope, createProtectedFixtureSession, rewrapProtectedFixtureEnvelope } from '../src/security/protected-fixture-provider.mjs';
+import { persistProtectedFixtureEnvelope, readProtectedFixtureEnvelope } from '../src/security/protected-fixture-key-file.mjs';
 import { archiveOriginalFixture, recoverOriginalFixtureReceipt, readOriginalFixture } from '../src/import/financial-original-fixture.mjs';
 import { previewFinancialDocument, readFinancialDocumentState, prepareFinancialDocumentCreate, selectFinancialSummary } from '../src/import/financial-document.mjs';
 import { owner, member, other, memory, newRequest, read, workspace } from './fixtures.mjs';
@@ -251,4 +252,117 @@ test('owned original byte copies are wiped after metadata operations and denied 
   const raw=tracked(()=>readOriginalFixture(options,selected('read-original',locator)));
   assert.deepEqual(raw.value,before);assert.ok(raw.copies.includes(raw.value));wiped(raw.copies,raw.value);
   raw.value.fill(0);
+});
+
+
+test('explicit synthetic unlock material rewrap preserves original vault, raw archive and durable receipts across independent cold opens',t=>{
+  const root=workspace(t), binding={mode:'synthetic',ownerId:owner,keyId:'fixture-key-rewrap'};
+  const oldMaterial=randomBytes(32), newMaterial=randomBytes(32), wrongMaterial=randomBytes(32);
+  const prior=Buffer.from(oldMaterial), next=Buffer.from(newMaterial);
+  const oldEnvelope=createProtectedFixtureEnvelope(binding,oldMaterial);
+  const oldSession=createProtectedFixtureSession(binding,oldEnvelope);
+  t.after(()=>{oldSession.lock();for(const material of [oldMaterial,newMaterial,wrongMaterial,prior,next])material.fill(0);});
+  const oldDir=join(root,'old-envelope'), newDir=join(root,'new-envelope');
+  mkdirSync(oldDir,{mode:0o700});mkdirSync(newDir,{mode:0o700});
+  const oldOptions={...binding,directory:oldDir}, newOptions={...binding,directory:newDir};
+  const envelopeSelection=bytes=>({envelopeSha256:sha256(bytes),byteLength:bytes.length});
+  const oldSelection=envelopeSelection(oldEnvelope);
+  const oldReceipt=persistProtectedFixtureEnvelope(oldOptions,oldSelection,oldEnvelope,oldMaterial);
+  oldSession.unlock(oldMaterial);
+  const key=oldSession.keyProvider(binding);
+  const common={...binding,keyProvider:oldSession.keyProvider};
+  const vault={...common,directory:join(root,'vault')}, archive={...common,memberId:member,directory:join(root,'raw')};
+  initPass(vault,{members:[member]});
+  const pass=openPass(vault), recordReceipt=pass.create(newRequest(0,'fixture-rewrap-fact',memory()));
+  const recordId=recordReceipt.changes[0].recordId, record=pass.read(read(recordId));
+  const bytes=tinyFixturePdf('fixture: invented policy note');
+  const locator=locatorFor(bytes,'insurance-policy');
+  const archived=archiveOriginalFixture(archive,selected('archive-original',locator),bytes);
+  const verified=pass.verify();
+  const original=[snapshot(vault.directory),snapshot(archive.directory),snapshot(oldDir)];
+  const oldInput=readProtectedFixtureEnvelope(oldOptions,oldSelection,oldMaterial);
+
+  // All failures are before any persistence; the adapter neither chooses
+  // nor mutates a destination, or interprets a public demo key as protected.
+  const altered=JSON.parse(oldInput), sealed=JSON.parse(Buffer.from(altered.envelope,'base64'));
+  const tag=Buffer.from(sealed.tag,'base64');tag[0]^=1;sealed.tag=tag.toString('base64');
+  altered.envelope=Buffer.from(canonical(sealed)+'\n').toString('base64');
+  reject(()=>rewrapProtectedFixtureEnvelope(binding,oldInput,wrongMaterial,newMaterial),'PASS_INTEGRITY');
+  reject(()=>rewrapProtectedFixtureEnvelope(binding,Buffer.from(canonical(altered)+'\n'),oldMaterial,newMaterial),'PASS_INTEGRITY');
+  reject(()=>rewrapProtectedFixtureEnvelope({...binding,ownerId:'fixture-owner-other'},oldInput,oldMaterial,newMaterial),'PASS_SCOPE_DENIED');
+  reject(()=>rewrapProtectedFixtureEnvelope(binding,oldInput,oldMaterial,Buffer.alloc(31)),'PASS_KEY_UNAVAILABLE');
+  reject(()=>rewrapProtectedFixtureEnvelope(binding,oldInput,oldMaterial,prior),'PASS_INVALID_OPERATION');
+  assert.deepEqual(readdirSync(newDir),[]);
+  assert.deepEqual([snapshot(vault.directory),snapshot(archive.directory),snapshot(oldDir)],original);
+
+  // Observe only the known disposable fixture DEK decoded by the internal
+  // session. This is local-buffer cleanup evidence, not a heap-erasure claim.
+  const from=Buffer.from, held=[], encoded=key.toString('base64');
+  let newEnvelope;
+  Buffer.from=function(value,...args){
+    const result=from.call(this,value,...args);
+    if(value===encoded&&args[0]==='base64')held.push(result);
+    return result;
+  };
+  try{newEnvelope=rewrapProtectedFixtureEnvelope(binding,oldInput,oldMaterial,newMaterial);}
+  finally{Buffer.from=from;}
+  assert.ok(held.length>0);
+  held.forEach(buffer=>assert.ok(buffer.every(byte=>byte===0)));
+  assert.notDeepEqual(oldEnvelope,newEnvelope);
+  assert.deepEqual(oldInput,oldEnvelope);
+  assert.deepEqual(oldMaterial,prior);assert.deepEqual(newMaterial,next);
+  for(const material of [oldMaterial,newMaterial,key])
+    for(const encoding of [undefined,'hex','base64'])
+      assert.equal(newEnvelope.includes(encoding?Buffer.from(material.toString(encoding)):material),false);
+  assert.deepEqual(readdirSync(newDir),[]);
+  assert.deepEqual([snapshot(vault.directory),snapshot(archive.directory),snapshot(oldDir)],original);
+  const newSelection=envelopeSelection(newEnvelope);
+  reject(()=>persistProtectedFixtureEnvelope(oldOptions,newSelection,newEnvelope,newMaterial),'PASS_KEY_ENVELOPE_CONFLICT');
+  assert.deepEqual(snapshot(oldDir),original[2]);
+  const newReceipt=persistProtectedFixtureEnvelope(newOptions,newSelection,newEnvelope,newMaterial);
+  assert.notDeepEqual(newReceipt,oldReceipt);
+  assert.deepEqual(persistProtectedFixtureEnvelope(newOptions,newSelection,newEnvelope,newMaterial),newReceipt);
+  // Rewrap does not revoke an already unlocked independent session.
+  assert.deepEqual(pass.verify(),verified);
+  assert.deepEqual(pass.receipt({operationId:'fixture-rewrap-fact'}),recordReceipt);
+  oldSession.lock();
+
+  const script=`
+    import {readProtectedFixtureEnvelope} from ${JSON.stringify(pathToFileURL(resolve('src/security/protected-fixture-key-file.mjs')).href)};
+    import {createProtectedFixtureSession} from ${JSON.stringify(pathToFileURL(resolve('src/security/protected-fixture-provider.mjs')).href)};
+    import {openPass} from ${JSON.stringify(pathToFileURL(resolve('src/service/pass.mjs')).href)};
+    import {readOriginalFixture,recoverOriginalFixtureReceipt} from ${JSON.stringify(pathToFileURL(resolve('src/import/financial-original-fixture.mjs')).href)};
+    import {digest,sha256} from ${JSON.stringify(pathToFileURL(resolve('src/core/codec.mjs')).href)};
+    const [rawOptions,rawSelection,vault,archive,rawLocator,recordId]=process.argv.slice(1);
+    const options=JSON.parse(rawOptions), selection=JSON.parse(rawSelection), locator=JSON.parse(rawLocator);
+    const chunks=[];for await(const chunk of process.stdin)chunks.push(chunk);
+    const material=Buffer.concat(chunks);for(const chunk of chunks)chunk.fill(0);
+    let session, bytes;
+    try{
+      const encrypted=readProtectedFixtureEnvelope(options,selection,material);
+      const {directory:_,...binding}=options;
+      session=createProtectedFixtureSession(binding,encrypted);session.unlock(material);
+      const common={...binding,keyProvider:session.keyProvider};
+      const pass=openPass({...common,directory:vault});
+      const raw={...common,memberId:locator.memberId,directory:archive};
+      bytes=readOriginalFixture(raw,{operation:'read-original',locator});
+      const receipt=recoverOriginalFixtureReceipt(raw,{operation:'recover-receipt',locator});
+      console.log(digest([pass.read({recordId,memberId:locator.memberId,revision:null}),
+        pass.receipt({operationId:'fixture-rewrap-fact'}),pass.verify(),receipt,sha256(bytes),bytes.length]));
+    }catch(error){console.error(JSON.stringify({code:error.code}));process.exitCode=1;}
+    finally{material.fill(0);bytes?.fill(0);session?.lock();}`;
+  const cold=(options,selection,material)=>spawnSync(process.execPath,
+    ['--input-type=module','-e',script,JSON.stringify(options),JSON.stringify(selection),
+      vault.directory,archive.directory,JSON.stringify(locator),recordId],{input:material,encoding:'utf8',timeout:15000});
+  const expected=digest([record,recordReceipt,verified,archived,sha256(bytes),bytes.length]);
+  // The new independent envelope works with new material. The old encrypted
+  // artifact and old material also still work: this is not global revocation.
+  for(const result of [cold(newOptions,newSelection,newMaterial),cold(oldOptions,oldSelection,oldMaterial)]){
+    assert.equal(result.status,0,result.stderr);assert.equal(result.stderr,'');assert.equal(result.stdout.trim(),expected);
+  }
+  for(const result of [cold(newOptions,newSelection,oldMaterial),cold(oldOptions,oldSelection,newMaterial)]){
+    assert.equal(result.status,1);assert.equal(result.stdout,'');assert.deepEqual(JSON.parse(result.stderr),{code:'PASS_INTEGRITY'});
+  }
+  assert.deepEqual([snapshot(vault.directory),snapshot(archive.directory),snapshot(oldDir)],original);
+  assert.deepEqual(snapshot(newDir),[{name:'protected-fixture-key.sealed',sha:sha256(newEnvelope)}]);
 });

@@ -44,3 +44,34 @@ does not implement durable key-file atomicity, recovery enrollment, secure
 human-password acquisition, production KDF/format review, platform keychain
 integration, key rotation, cross-device grants or erasure. All remain separate
 qualification requirements before real records.
+
+
+### Explicit rewrap of generated fixture unlock material
+
+The source-only `rewrapProtectedFixtureEnvelope(options, encryptedFixtureBytes,
+oldMaterial, newMaterial)` experiment accepts one selected encrypted envelope
+and two independently generated, distinct, 32-byte fixture inputs. It
+authenticates the original envelope under the same owner and key ID with the
+old material, then wraps the **same data key** using a fresh salt, nonce and
+wrapping key derived from the new material. The format is unchanged and the
+only output is a new encrypted envelope. Wrong material, invalid or altered
+envelopes, mismatched scope and identical old/new inputs are refused. It does
+not alter caller-owned buffers; local wrapper and held data-key buffers are
+cleared best-effort on exit.
+
+There is no automatic file operation, activation or replacement. Save the new
+encrypted artifact to a separately chosen private directory through the
+existing [explicit key-file experiment](protected-fixture-key-file-experiment.md)
+with its new exact hash/length selection. Verify cold unlock and the original
+encrypted vault, records, receipts and selected raw fixture bytes against
+independently retained evidence before trusting the new copy. If any result is
+unknown, recover only the exact encrypted file/selection; don't make another
+envelope or overwrite an existing one to guess an outcome. The old envelope
+and the original vault/archive stay untouched.
+
+The old material does not open the new envelope, nor vice versa. However, the
+old encrypted envelope plus its old material still opens the same original
+vault. This is **not data-key rotation, password replacement, global
+revocation, erasure of other copies or authorization**. An already unlocked
+session is unaffected. No human-password formats, real data, production grant
+or new published SDK/CLI/MCP entry point is qualified by this experiment.
