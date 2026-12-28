@@ -20,9 +20,16 @@ function binding(options) {
 function decode(value, size) {
   requireThat(typeof value === 'string' && value.length <= MAX_BYTES, 'PASS_INTEGRITY');
   const bytes = Buffer.from(value, 'base64');
-  requireThat(bytes.toString('base64') === value && (size === undefined || bytes.length === size),
-    'PASS_INTEGRITY');
-  return bytes;
+  try {
+    requireThat(bytes.toString('base64') === value && (size === undefined || bytes.length === size),
+      'PASS_INTEGRITY');
+    return bytes;
+  } catch (error) {
+    // A rejected decoded candidate key was never assigned to the session's
+    // held buffer, so the outer lock cannot clean this local allocation.
+    bytes.fill(0);
+    throw error;
+  }
 }
 
 function validateMaterial(material) {

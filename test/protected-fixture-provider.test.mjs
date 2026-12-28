@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, scryptSync } from 'node:crypto';
 import { mkdirSync, cpSync, copyFileSync, chmodSync, statSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { canonical, digest } from '../src/core/codec.mjs';
 import { initPass,openPass } from '../src/service/pass.mjs';
+import { seal } from '../src/security/sealed.mjs';
 import { owner,member,ledger,newRequest,read,workspace } from './fixtures.mjs';
 import { createProtectedFixtureEnvelope,createProtectedFixtureSession } from '../src/security/protected-fixture-provider.mjs';
 
@@ -166,5 +167,49 @@ test('protected fixture envelope rejects unsupported binding, unbounded or alter
     const denied=createProtectedFixtureSession(options,variant);
     expectCode(()=>denied.unlock(material),'PASS_INTEGRITY');
     assert.equal(denied.keyProvider({ownerId:owner,keyId}),null);
+  }
+});
+
+
+test('authenticated malformed fixture key decode clears rejected candidate byte buffers',()=>{
+  const binding={mode:'synthetic',ownerId:owner,keyId};
+  const schema='fundlix-pass-protected-fixture@1';
+  const material=randomBytes(32), salt=randomBytes(16);
+  const wrapper=scryptSync(material,salt,32,{N:16384,r:8,p:1,maxmem:32*1024*1024});
+  const short=randomBytes(31), noncanonical=randomBytes(32);
+  try{
+    // Authenticate the deliberately malformed payloads rather than altering a
+    // tag: they reach the actual post-AEAD candidate byte decode.
+    for(const [candidate,encoded] of [[short,short.toString('base64')],
+      [noncanonical,noncanonical.toString('base64').replace(/=+$/u,'')]]){
+      const inner=seal({schemaVersion:schema,dataKey:encoded},{...binding,keyProvider:()=>wrapper});
+      const envelope=Buffer.from(canonical({schemaVersion:schema,salt:salt.toString('base64'),
+        envelope:inner.toString('base64')})+'\n');
+      const session=createProtectedFixtureSession(binding,envelope);
+      const from=Buffer.from, captured=[];
+      let matched=false;
+      Buffer.from=function(value,...args){
+        const result=from.call(this,value,...args);
+        if(value===encoded&&args[0]==='base64'){
+          captured.push(result);
+          matched=result.equals(candidate);
+        }
+        return result;
+      };
+      try{
+        expectCode(()=>session.unlock(material),'PASS_INTEGRITY');
+        assert.equal(session.keyProvider(binding),null);
+        assert.equal(matched,true,'the actual rejected decode allocated the expected fixture bytes');
+        assert.ok(captured.length>0);
+        captured.forEach(bytes=>assert.ok(bytes.every(byte=>byte===0),
+          'rejected candidate fixture key buffer must be cleared'));
+      }finally{
+        Buffer.from=from;
+        captured.forEach(bytes=>bytes.fill(0));
+        session.lock();
+      }
+    }
+  }finally{
+    material.fill(0);wrapper.fill(0);short.fill(0);noncanonical.fill(0);
   }
 });
