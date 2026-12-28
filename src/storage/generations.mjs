@@ -74,33 +74,44 @@ function openBoundDirectory(binding) {
     throw e;
   }
 }
-function readPrivate(file) {
+function samePrivateFile(a, b) {
+  return a.isFile() && b.isFile() &&
+    a.dev === b.dev && a.ino === b.ino &&
+    a.uid === b.uid && a.mode === b.mode &&
+    a.size === b.size && a.mtimeNs === b.mtimeNs;
+  // A normal writer may clean up its staging hard link: ctime and nlink
+  // need not remain unchanged when immutable committed content does.
+}
+
+function readPrivate(file, observed) {
   let fd;
   try {
     fd = openSync(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
-    const s = fstatSync(fd);
+    const s = fstatSync(fd, { bigint: true });
     // A pending hard link can still point at the same immutable encrypted
     // committed inode after interruption. This is not writable authority.
     requireThat(
       s.isFile() &&
-        s.uid === uid() &&
-        (s.mode & 0o7777) === 0o600 &&
-        s.size > 0 &&
-        s.size <= MAX_SEALED_BYTES,
+        s.uid === BigInt(uid()) &&
+        (s.mode & 0o7777n) === 0o600n &&
+        s.size > 0n &&
+        s.size <= BigInt(MAX_SEALED_BYTES),
       'PASS_UNSAFE_STORAGE'
     );
-    const b = Buffer.alloc(s.size + 1);
+    const b = Buffer.alloc(Number(s.size) + 1);
     let count = 0;
     while (count < b.length) {
       const got = readSync(fd, b, count, b.length - count, null);
       if (!got) break;
       count += got;
     }
-    const after = fstatSync(fd);
+    const after = fstatSync(fd, { bigint: true });
     requireThat(
-      count === s.size && after.size === s.size && after.mtimeMs === s.mtimeMs,
+      BigInt(count) === s.size && samePrivateFile(s, after) &&
+        samePrivateFile(s, lstatSync(file, { bigint: true })),
       'PASS_INTEGRITY'
     );
+    if (observed) observed.stat = s;
     return b.subarray(0, count);
   } catch (e) {
     fail(publicCode(e, 'PASS_STORAGE_UNAVAILABLE'));
@@ -243,9 +254,12 @@ export function generations(
     requireThat(files.length > 0, 'PASS_VAULT_INCOMPLETE');
     requireThat(files.length <= MAX_GENERATION + 1, 'PASS_LIMIT');
     let prior = null;
+    const observed = [];
     for (let i = 0; i < files.length; i++) {
       requireThat(files[i].index === i, 'PASS_HISTORY_INCOMPLETE');
-      const bytes = readPrivate(join(dir, files[i].name));
+      const evidence = {};
+      const file = join(dir, files[i].name);
+      const bytes = readPrivate(file, evidence);
       const state = unseal(bytes, binding);
       requireThat(
         state.generation === i && state.previousFileSha256 === (prior?.fileSha256 ?? null),
@@ -253,6 +267,7 @@ export function generations(
       );
       validateState(state, prior?.state ?? null);
       prior = { state, fileSha256: sha256(bytes) };
+      if (durable) observed.push({ file, stat: evidence.stat, sha256: prior.fileSha256 });
     }
     safeDirectory(dir, directoryBinding);
     if (durable) {
@@ -263,6 +278,17 @@ export function generations(
       try {
         handle = openBoundDirectory(directoryBinding);
         fsyncSync(handle);
+        // Receipt-bearing reads must still describe the same committed prefix
+        // after durability acknowledgement. A new generation may legitimately
+        // extend it; a removed or replaced preceding name is unknown.
+        for (const entry of observed) {
+          const current = {};
+          const bytes = readPrivate(entry.file, current);
+          requireThat(
+            samePrivateFile(entry.stat, current.stat) && sha256(bytes) === entry.sha256,
+            'PASS_OUTCOME_UNKNOWN'
+          );
+        }
         safeDirectory(dir, directoryBinding);
       } catch {
         fail('PASS_OUTCOME_UNKNOWN');
