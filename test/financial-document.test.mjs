@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { digest } from '../src/core/codec.mjs';
+import { digest, sha256 } from '../src/core/codec.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { openPass } from '../src/service/pass.mjs';
 import {
   readFinancialDocumentState, previewFinancialDocument, prepareFinancialDocumentCreate
 } from '../src/import/financial-document.mjs';
@@ -253,4 +256,215 @@ test('narrow financial review does not expose another member’s records; explic
     {code:'PASS_DOCUMENT_REVIEW_REQUIRED'});
   assert.equal(vault.pass.verify().generation,1);
   assert.equal(vault.pass.verify().active,1);
+});
+
+
+// Each independent vault can confirm one selected statement line without
+// knowing about the other's ID; a later explicit transport must not double count.
+test('independent confirmed financial source IDs conflict on sync without partial writes', t => {
+  const a=fixture(t), b=fixture(t), ap=a.pass, bp=b.pass, s=statement(), p=insurance();
+  const snap=dir=>readdirSync(dir).sort().map(name=>[name,sha256(readFileSync(join(dir,name)))]);
+  const stated=(pass, d, name, operation)=>pass.create(request(pass,d.doc,d.data,inspect(pass,d.doc,d.data),name,operation)).changes[0];
+  const aLedger=stated(ap,s,'contribution','a-ledger'), bLedger=stated(bp,s,'contribution','b-ledger');
+  const aPolicy=stated(ap,p,'policy','a-policy'), bPolicy=stated(bp,p,'policy','b-policy');
+  const independent=stated(ap,s,'fee','a-fee');
+  for(const [left,right,who] of [[aLedger,bLedger,member],[aPolicy,bPolicy,other]]) {
+    assert.notEqual(left.recordId,right.recordId);
+    assert.equal(ap.read(read(left.recordId,who)).provenance.evidenceSha256,
+      bp.read(read(right.recordId,who)).provenance.evidenceSha256);
+  }
+  const bundle=ap.exportRecords({members:scope.members,recordIds:[aLedger.recordId,aPolicy.recordId,independent.recordId]});
+  const refuses=operationId=>{
+    const cold=openPass(b.options), previous=snap(b.options.directory), observed=cold.verify();
+    const preview=cold.previewImport(bundle), statuses=Object.fromEntries(preview.rows.map(r=>[r.recordId,r.status]));
+    assert.equal(preview.eligible,false,'same confirmed finance evidence cannot create another active ID');
+    assert.equal(statuses[aLedger.recordId],'conflict');
+    assert.equal(statuses[aPolicy.recordId],'conflict');
+    assert.equal(statuses[independent.recordId],'new');
+    assert.deepEqual(snap(b.options.directory),previous);
+    assert.throws(()=>cold.commitImport({operationId,bundle,expectedGeneration:preview.expectedGeneration,previewSha256:preview.sha256}),{code:'PASS_IMPORT_CONFLICT'});
+    assert.equal(cold.receipt({operationId}),null);
+    assert.deepEqual(snap(b.options.directory),previous);
+    assert.deepEqual(cold.verify(),observed);
+  };
+  refuses('duplicate-financial-active');
+  const original=bp.read(read(bLedger.recordId));
+  const corrected=bp.update({operationId:'b-correct',expectedGeneration:bp.verify().generation,
+    recordId:original.recordId,expectedSha256:original.sha256,
+    input:{kind:'ledger',memberId:member,value:{...original.value,amountMinor:'11000'},
+      provenance:{...original.provenance,evidenceSha256:'f'.repeat(64)}}}).changes[0];
+  refuses('duplicate-financial-history');
+  bp.remove({operationId:'b-retire',expectedGeneration:bp.verify().generation,recordId:corrected.recordId,
+    memberId:member,expectedSha256:corrected.sha256});
+  refuses('duplicate-financial-deleted');
+  // Review can explicitly select the nonconflicting line instead.
+  const narrowed=ap.exportRecords({members:[member],recordIds:[independent.recordId]});
+  const accepted=importInto(bp,narrowed,'finance-fee-only');
+  assert.equal(accepted.receipt.changes[0].recordId,independent.recordId);
+});
+
+
+test('finance sync preserves distinct line/member/kind evidence and same-ID revision lifecycle',t=>{
+  const a=fixture(t), b=fixture(t), ap=a.pass, bp=b.pass;
+  const docs=document('investment-statement',[['fixture: first contribution','fixture: second contribution']]);
+  const amount={currency:'CNY',amountMinor:'10000',occurredOn:'2026-01-05'};
+  const first=extraction(docs,[row('one','contribution',1,1,amount)]);
+  const second=extraction(docs,[row('two','contribution',1,2,amount)]);
+  const createSelected=(pass,d,rows,id,operation)=>pass.create(request(pass,d,rows,inspect(pass,d,rows),id,operation)).changes[0];
+  const aLine=createSelected(ap,docs,first,'one','first-line');
+  const bLine=createSelected(bp,docs,second,'two','second-line');
+  const aRecord=ap.read(read(aLine.recordId)), bRecord=bp.read(read(bLine.recordId));
+  assert.deepEqual(aRecord.value,bRecord.value);
+  assert.notEqual(aRecord.provenance.evidenceSha256,bRecord.provenance.evidenceSha256,'different lines on the same page have distinct evidence anchors');
+
+  const polDoc=document('insurance-policy',[['fixture: first policy','fixture: second policy']]);
+  const policyFields=insurance().data.rows[0].value;
+  const p1=extraction(polDoc,[row('p1','policy',1,1,policyFields,other)]);
+  const p2=extraction(polDoc,[row('p2','policy',1,2,policyFields,other)]);
+  const aPolicy=createSelected(ap,polDoc,p1,'p1','policy-one'),bPolicy=createSelected(bp,polDoc,p2,'p2','policy-two');
+  const polA=ap.read(read(aPolicy.recordId,other)),polB=bp.read(read(bPolicy.recordId,other));
+  assert.equal(polA.value.documentSha256,polB.value.documentSha256);
+  assert.notEqual(polA.provenance.evidenceSha256,polB.provenance.evidenceSha256);
+  // The same synthetic supplied evidence hash does not make a different
+  // member/kind a collision, and a missing hash is not inferred from value.
+  const manual=(pass,operation,input)=>pass.create({operationId:operation,expectedGeneration:pass.verify().generation,input}).changes[0];
+  const memberVariant=manual(ap,'other-member',{kind:'ledger',memberId:other,value:bRecord.value,provenance:bRecord.provenance});
+  const kindVariant=manual(ap,'other-kind',{kind:'policy',memberId:member,value:polA.value,provenance:bRecord.provenance});
+  manual(bp,'receiver-unbound',{kind:'ledger',memberId:member,value:bRecord.value,provenance:{...bRecord.provenance,evidenceSha256:null}});
+  const noAnchor=manual(ap,'sender-unbound',{kind:'ledger',memberId:member,value:bRecord.value,provenance:{...bRecord.provenance,evidenceSha256:null}});
+  const independentIds=[aLine.recordId,aPolicy.recordId,memberVariant.recordId,kindVariant.recordId,noAnchor.recordId];
+  const portable=ap.exportRecords({members:scope.members,recordIds:independentIds});
+  const accepted=importInto(bp,portable,'independent-finance');
+  assert.equal(accepted.preview.eligible,true);
+  assert.ok(accepted.preview.rows.every(r=>r.status==='new'));
+  assert.equal(accepted.receipt.changes.length,independentIds.length);
+  const updated=ap.update({operationId:'a-correct-value',expectedGeneration:ap.verify().generation,
+    recordId:aLine.recordId,expectedSha256:aRecord.sha256,
+    input:{kind:'ledger',memberId:member,provenance:aRecord.provenance,value:{...aRecord.value,amountMinor:'10100'}}}).changes[0];
+  const latest=ap.exportRecords({members:[member],recordIds:[aLine.recordId]});
+  const advanced=importInto(bp,latest,'ordinary-advance');
+  assert.equal(advanced.preview.rows[0].status,'advance');
+  assert.equal(advanced.receipt.changes[0].sha256,updated.sha256);
+  assert.equal(bp.previewImport(latest).rows[0].status,'already-current');
+  assert.equal(importInto(bp,latest,'ordinary-reimport').receipt.result,'no-change');
+  const retired=ap.remove({operationId:'a-deleted',expectedGeneration:ap.verify().generation,
+    recordId:updated.recordId,memberId:member,expectedSha256:updated.sha256}).changes[0];
+  const deletion=ap.exportRecords({members:[member],recordIds:[aLine.recordId]});
+  assert.equal(importInto(bp,deletion,'ordinary-delete').receipt.changes[0].sha256,retired.sha256);
+  assert.equal(bp.previewImport(latest).rows[0].status,'older');
+  assert.equal(importInto(bp,latest,'older-does-not-resurrect').receipt.result,'no-change');
+  // An independently allocated active ID with an opaque manually supplied
+  // digest still warrants review, even with a different interpretation.
+  const revised=manual(ap,'opaque-review',{kind:'ledger',memberId:member,value:{...aRecord.value,amountMinor:'10500'},provenance:bRecord.provenance});
+  const opaque=ap.exportRecords({members:[member],recordIds:[revised.recordId]});
+  const plan=bp.previewImport(opaque);
+  assert.equal(plan.rows[0].status,'conflict');
+  assert.equal(plan.eligible,false);
+  assert.throws(()=>bp.commitImport({operationId:'opaque-refused',bundle:opaque,expectedGeneration:plan.expectedGeneration,previewSha256:plan.sha256}),{code:'PASS_IMPORT_CONFLICT'});
+  assert.equal(bp.receipt({operationId:'opaque-refused'}),null);
+  // If that independently allocated record is already retired, its import
+  // remains history only, not a newly active record or automatic correction.
+  ap.remove({operationId:'opaque-retired',expectedGeneration:ap.verify().generation,
+    recordId:revised.recordId,expectedSha256:revised.sha256,memberId:member});
+  const historyOnly=ap.exportRecords({members:[member],recordIds:[revised.recordId]});
+  assert.equal(importInto(bp,historyOnly,'history-only').receipt.result,'committed');
+  assert.equal(bp.read(read(revised.recordId)).status,'deleted');
+  // A user may explicitly correct the sender's evidence identity after review.
+  // Preserve its existing record ID and revision history instead of fabricating
+  // a delete/overwrite in the receiver or treating its digest as globally banned.
+  const reconciled=manual(ap,'opaque-correctable',{kind:'ledger',memberId:member,
+    value:{...bRecord.value,amountMinor:'10300'},provenance:bRecord.provenance});
+  const beforeReview=ap.exportRecords({members:[member],recordIds:[reconciled.recordId]});
+  assert.equal(bp.previewImport(beforeReview).rows[0].status,'conflict');
+  const afterReview=ap.update({operationId:'reviewed-distinct-evidence',expectedGeneration:ap.verify().generation,
+    recordId:reconciled.recordId,expectedSha256:reconciled.sha256,
+    input:{kind:'ledger',memberId:member,value:{...bRecord.value,amountMinor:'10300'},
+      provenance:{...bRecord.provenance,evidenceSha256:'2'.repeat(64)}}}).changes[0];
+  const correctedBundle=ap.exportRecords({members:[member],recordIds:[reconciled.recordId]});
+  const resolved=importInto(bp,correctedBundle,'reviewed-corrected-import');
+  assert.equal(resolved.preview.eligible,true);
+  assert.equal(bp.read(read(reconciled.recordId)).sha256,afterReview.sha256);
+  assert.equal(bp.read(read(reconciled.recordId,member,1)).sha256,reconciled.sha256);
+});
+
+
+test('two competing financial source identities in a selected batch refuse atomic import',t=>{
+  const a=fixture(t), receiver=fixture(t), s=statement();
+  const one=a.pass.create(request(a.pass,s.doc,s.data,inspect(a.pass,s.doc,s.data),'contribution','batch-one')).changes[0];
+  const prior=a.pass.read(read(one.recordId));
+  // Represent an old independently allocated ID already present in a fixture vault.
+  const two=a.pass.create({operationId:'batch-two',expectedGeneration:1,input:{
+    kind:'ledger',memberId:member,provenance:prior.provenance,value:{...prior.value,amountMinor:'10001'}
+  }}).changes[0];
+  const bundle=a.pass.exportRecords({members:[member],recordIds:[one.recordId,two.recordId]});
+  const pass=receiver.pass, counts=pass.verify(), plan=pass.previewImport(bundle);
+  assert.equal(plan.eligible,false);
+  assert.ok(plan.rows.every(row=>row.status==='conflict'));
+  assert.throws(()=>pass.commitImport({operationId:'batch-refused',bundle,expectedGeneration:plan.expectedGeneration,previewSha256:plan.sha256}),{code:'PASS_IMPORT_CONFLICT'});
+  assert.deepEqual(pass.verify(),counts);
+  assert.equal(pass.receipt({operationId:'batch-refused'}),null);
+});
+
+test('finance sync fences changed evidence on same-ID advances but permits explicit corrections', t=>{
+  for(const kind of ['ledger','policy']){
+    const sender=fixture(t,kind+'-sender'), receiver=fixture(t,kind+'-receiver');
+    const ap=sender.pass,bp=receiver.pass;
+    const d=kind==='ledger'?statement():insurance(), who=kind==='ledger'?member:other;
+    const base=d.data.rows[0], alternate={...base,candidateId:'fixture-candidate-alternate',line:2};
+    const different=extraction(d.doc,[alternate]);
+    const create=(pass,rows,id,operation)=>pass.create(request(pass,d.doc,rows,inspect(pass,d.doc,rows),id,operation)).changes[0];
+    const a=create(ap,d.data,base.candidateId.slice('fixture-candidate-'.length),kind+'-a');
+    const b=create(bp,different,'alternate',kind+'-b');
+    const original=ap.read(read(a.recordId,who)), target=bp.read(read(b.recordId,who));
+    assert.notEqual(original.provenance.evidenceSha256,target.provenance.evidenceSha256);
+    const exportA=()=>ap.exportRecords({members:[who],recordIds:[a.recordId]});
+    const update=(operation,prior,provenance,value=prior.value)=>ap.update({operationId:operation,
+      expectedGeneration:ap.verify().generation,recordId:a.recordId,expectedSha256:prior.sha256,
+      input:{kind,memberId:who,provenance,value}}).changes[0];
+    importInto(bp,exportA(),kind+'-initial-import');
+
+    const competing=update(kind+'-competing-anchor',original,target.provenance);
+    const bundle=exportA(), counts=bp.verify();
+    const plan=bp.previewImport(bundle);
+    assert.equal(plan.eligible,false,'same-ID changed '+kind+' evidence is another ID conflict');
+    assert.equal(plan.rows[0].status,'conflict');
+    assert.throws(()=>bp.commitImport({operationId:kind+'-conflicting-advance',bundle,
+      expectedGeneration:plan.expectedGeneration,previewSha256:plan.sha256}),{code:'PASS_IMPORT_CONFLICT'});
+    assert.equal(bp.receipt({operationId:kind+'-conflicting-advance'}),null);
+    assert.deepEqual(bp.verify(),counts);
+    assert.deepEqual(bp.read(read(a.recordId,who)),original);
+    assert.deepEqual(bp.read(read(b.recordId,who)),target);
+
+    // A changed anchor also needs review when its other ID is now tombstoned.
+    bp.remove({operationId:kind+'-remove-other',expectedGeneration:bp.verify().generation,
+      recordId:b.recordId,memberId:who,expectedSha256:target.sha256});
+    assert.equal(bp.previewImport(bundle).rows[0].status,'conflict');
+
+    // Source correction may keep the rejected evidence revision in history:
+    // only the new effective head needs a distinct anchor for this advance.
+    const correction=update(kind+'-distinct-correction',ap.read(read(competing.recordId,who)),
+      {...original.provenance,evidenceSha256:'3'.repeat(64)});
+    const valid=exportA();
+    assert.equal(importInto(bp,valid,kind+'-corrected-advance').preview.rows[0].status,'advance');
+    assert.equal(bp.read(read(a.recordId,who)).sha256,correction.sha256);
+    assert.equal(bp.read(read(a.recordId,who,2)).sha256,competing.sha256);
+    assert.equal(bp.previewImport(bundle).rows[0].status,'older');
+    assert.equal(bp.previewImport(valid).rows[0].status,'already-current');
+
+    // Old vaults may already contain a coincident source identity. Permit
+    // unchanged-anchor same-ID updates and repair them by a distinct anchor.
+    const corrected=ap.read(read(a.recordId,who));
+    const legacy=bp.create({operationId:kind+'-legacy-coincident-id',expectedGeneration:bp.verify().generation,
+      input:{kind,memberId:who,value:corrected.value,provenance:corrected.provenance}}).changes[0];
+    const revisedValue=kind==='ledger'?{...corrected.value,amountMinor:'10100'}:
+      {...corrected.value,premiumMinor:'61000'};
+    const ordinary=update(kind+'-unchanged-anchor',corrected,corrected.provenance,revisedValue);
+    assert.equal(importInto(bp,exportA(),kind+'-ordinary-advance').preview.rows[0].status,'advance');
+    const repaired=update(kind+'-repair-legacy-anchor',ap.read(read(ordinary.recordId,who)),
+      {...corrected.provenance,evidenceSha256:'4'.repeat(64)},revisedValue);
+    assert.equal(importInto(bp,exportA(),kind+'-repair-advance').preview.rows[0].status,'advance');
+    assert.equal(bp.read(read(a.recordId,who)).sha256,repaired.sha256);
+    assert.equal(bp.read(read(legacy.recordId,who)).sha256,legacy.sha256);
+    assert.equal(bp.verify().active,2);
+  }
 });
