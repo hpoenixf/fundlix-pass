@@ -76,7 +76,7 @@ The selected export bundle is exactly `{schemaVersion:"fundlix-pass-export@1",mo
 
 1. Export selected IDs. Both vaults are explicitly the same synthetic owner namespace, with the required member scope.
 2. On the receiving vault preview the bundle. Validation checks all identities, schema versions, hashes, chain continuity, order, membership and type-specific fields before offering any write.
-3. For each ID: `new`, `advance` (known chain is a prefix), `already-current`, `older` (ignore older prefix), or `conflict` (different revision at a common point, or an independently allocated memory identity collision described below). The preview binds the exact bundle digest, generation and plan digest.
+3. For each ID: `new`, `advance` (known chain is a prefix), `already-current`, `older` (ignore older prefix), or `conflict` (different revision at a common point, or an independently allocated evidence-bound identity collision described below). The preview binds the exact bundle digest, generation and plan digest.
 4. Explicitly commit with the returned generation and preview digest, supplying a unique operation ID. Recompute on the original storage scope; a changed generation/preview or any conflicting branch blocks the whole import. There is no silent merge, auto-retry or partial application.
 5. Importing the same revisions with a new operation ID creates only a no-change audit receipt; it does not create another record version. Repeating the exact operation returns the same prior receipt without another generation.
 
@@ -89,6 +89,29 @@ digest, the existing preview marks it `conflict`. This checks existing history
 and the same proposed import batch. A no-evidence text match, different source
 evidence, different member/category, or same-ID ordinary advance/replay is not
 this identity conflict. This does not detect semantic duplicates.
+
+The same explicit sync preview marks an independently allocated **new active
+ledger or policy ID**, or an advance that changes its active evidence identity,
+as conflict if another ID in the same member and kind already uses the
+same non-null evidence digest and source. The document planner
+hashes the owner, transcript digest, exact page and line, so two independent
+lines in one document have different anchors. Do not use a policy's whole
+document SHA, amount, currency, date or textual similarity as this identity.
+A caller-supplied evidence digest remains opaque: equality is only a reason to
+review, not proof of a duplicate, issuer or source location. A corrected or
+deleted record's historical anchor still merits review when introducing a
+second ID. This is not an owner-wide permanent source ban: unchanged-anchor
+same-ID advances, older/replay/delete, explicitly distinct member/kind,
+distinct anchor, and missing evidence retain existing sync semantics. A
+tombstone-only imported chain remains inactive history and cannot add an active
+financial observation. If review establishes distinct evidence for a record,
+explicitly correct it in its source vault and export and preview the resulting
+version chain again. The new active head may use that distinct evidence while
+preserving earlier revisions, including a previously rejected anchor. If review
+finds the same financial observation, leave the competing active ID out of the
+import (or explicitly retire it at the source before exporting history only).
+No receiver-side rewrite, fabricated evidence, blind retry, automatic merge,
+suppression of observations, permission grant or cross-member discovery.
 
 Inspect the two original identities and their scope/history before selecting a
 nonconflicting subset and previewing again. The entire conflicting bundle is

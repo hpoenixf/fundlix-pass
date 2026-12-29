@@ -331,17 +331,19 @@ function selectedExtractionRows(preview, ids) {
   return ids.map((id) => candidates.get(id));
 }
 
-// Independent vaults can allocate different record IDs for one exact
-// evidence-bound memory. This is a narrow identity collision, not semantic
-// similarity. Unproven text matching and other member/category/source scopes
-// are not aliases.
-function memorySourceIdentity(record) {
-  if (record.kind !== 'memory' || record.status !== 'active' ||
-      record.provenance.evidenceSha256 === null) return null;
-  return digest([
-    record.memberId, record.value.category, record.value.text,
-    record.provenance.source, record.provenance.evidenceSha256
-  ]);
+// Independent vaults can allocate different IDs for one evidence-bound
+// record. Financial document adapters bind the exact page/line in this
+// digest; an ordinary host-supplied digest is opaque and equality is only a
+// reason to require review, never proof of a duplicate or authority to merge.
+function portableSourceIdentity(record) {
+  if (record.status !== 'active' || record.provenance.evidenceSha256 === null) return null;
+  const scope = [record.kind, record.memberId, record.provenance.source, record.provenance.evidenceSha256];
+  if (record.kind === 'memory') {
+    // Different text/category from the same memory evidence need not be aliases.
+    return digest([...scope, record.value.category, record.value.text]);
+  }
+  if (record.kind === 'ledger' || record.kind === 'policy') return digest(scope);
+  return null;
 }
 
 function planImport(bundle, state) {
@@ -371,17 +373,23 @@ function planImport(bundle, state) {
   // old evidence/text. Include this batch's prospective versions as well.
   const sourceIds = new Map();
   for (const record of [...state.records, ...additions]) {
-    const identity = memorySourceIdentity(record);
+    const identity = portableSourceIdentity(record);
     if (identity === null) continue;
     if (!sourceIds.has(identity)) sourceIds.set(identity, new Set());
     sourceIds.get(identity).add(record.recordId);
   }
   for (const row of rows) {
-    if (row.status !== 'new') continue;
-    const identity = memorySourceIdentity(incoming.get(row.recordId).at(-1));
-    // Only introducing a new active ID is fenced here. Same-ID chains use
-    // their original prefix/conflict semantics; no automatic dedup/overwrite.
-    if (identity !== null && (sourceIds.get(identity)?.size ?? 0) > 1)
+    const head = incoming.get(row.recordId).at(-1);
+    const identity = portableSourceIdentity(head);
+    // A financial advance can introduce another ID for an existing anchor
+    // too. Fence only a newly introduced effective identity, leaving
+    // unchanged-anchor advances, older/replay/delete and existing memory
+    // semantics intact. Historical collisions alone do not prohibit repair.
+    const changedFinancialAnchor = row.status === 'advance' &&
+      (head.kind === 'ledger' || head.kind === 'policy') &&
+      identity !== portableSourceIdentity(original.get(row.recordId).at(-1));
+    if ((row.status === 'new' || changedFinancialAnchor) &&
+      identity !== null && (sourceIds.get(identity)?.size ?? 0) > 1)
       row.status = 'conflict';
   }
   const eligible =
