@@ -40,6 +40,22 @@ Confirmation recomputes the preview, accepts only one `review-required` candidat
 
 The [financial document tests](../test/financial-document.test.mjs) exercise a fully invented statement and policy, repeat and changed extractions, edits/tombstones, wrong owner/member, source and unit refusals, stale-confirmation rejection, durable readback and separate-vault round trip. No OCR provider, network, server, model or real financial record is used.
 
+### Review an invented document from the local CLI
+
+For an unpublished synthetic source/package candidate, use the same local synthetic vault binding
+as the ordinary CLI. The `preview-financial-document` command accepts JSON
+`{members,document,extraction}` on stdin and returns the existing SDK review projection.
+The `prepare-financial-create` command takes the same envelope plus
+`approval:{previewSha256,candidateId}`, based on the explicit review. Both commands are read-only.
+They work only on the existing invented page/extraction format and do not return original line text,
+read a real PDF, perform OCR or import anything automatically.
+
+The prepared request contains the expected current generation and validated ordinary input, not a
+write receipt or an operation ID. Only a separate explicit ordinary `create` with a caller-chosen
+operation ID, the reviewed preparation and generation check can write. If the vault changed,
+preview and review again; never blindly retry an unknown write. The published alpha.1 package
+is unchanged by this source candidate.
+
 ### Share one field without exporting a record
 
 Use `selectFinancialSummary(pass, scope, {recordId, memberId, expectedSha256, fields})`

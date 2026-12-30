@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { digest, sha256 } from '../src/core/codec.mjs';
 import { readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { openPass } from '../src/service/pass.mjs';
 import {
   readFinancialDocumentState, previewFinancialDocument, prepareFinancialDocumentCreate
@@ -467,4 +468,63 @@ test('finance sync fences changed evidence on same-ID advances but permits expli
     assert.equal(bp.read(read(legacy.recordId,who)).sha256,legacy.sha256);
     assert.equal(bp.verify().active,2);
   }
+});
+
+test('cold CLI previews financial document and prepares only the exact reviewed create request', async (t) => {
+  const root = fixture(t).root, dir = join(root, 'cli-financial');
+  const { syntheticPassOptions } = await import('../src/synthetic.mjs');
+  const call = (command, value) => spawnSync(process.execPath,
+    [resolve('src/cli.mjs'), '--synthetic', '--vault', dir, '--owner', owner, command],
+    { input: value === undefined ? undefined : JSON.stringify(value), encoding: 'utf8', timeout: 10000 });
+  const ok = (command, value) => {
+    const result = call(command, value);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stderr, '');
+    return JSON.parse(result.stdout);
+  };
+  const reject = (command, value, code) => {
+    const result = call(command, value);
+    assert.equal(result.status, 1, result.stderr);
+    assert.equal(result.stdout, '');
+    assert.deepEqual(JSON.parse(result.stderr), { schemaVersion: 'fundlix-pass-error@1', code });
+  };
+  const bytes = () => readdirSync(dir).sort().map(name => [name, sha256(readFileSync(join(dir, name)))]);
+  ok('init', { members: [member, other] });
+  const pass = openPass(syntheticPassOptions(dir, owner));
+  const s = statement(), p = insurance();
+  const input = { members: [member, other], document: s.doc, extraction: s.data };
+  const before = bytes(), state = ok('verify');
+  const preview = ok('preview-financial-document', input);
+  assert.deepEqual(preview, inspect(pass, s.doc, s.data));
+  assert.equal(preview.status, 'preview-only');
+  assert.deepEqual(preview.rows.map(r => r.status), ['review-required','review-required','review-required','unsupported-record','uncertain-source']);
+  for (const line of s.doc.pages.flatMap(page => page.lines)) assert.equal(JSON.stringify(preview).includes(line), false);
+  const approval = { previewSha256: preview.sha256, candidateId: 'fixture-candidate-contribution' };
+  const preparation = { ...input, approval };
+  const prepared = ok('prepare-financial-create', preparation);
+  assert.deepEqual(prepared, prepareFinancialDocumentCreate(scope, s.doc, s.data, readFinancialDocumentState(pass, scope), approval));
+  assert.equal('operationId' in prepared, false);
+  const policyInput = { members: [other], document: p.doc, extraction: p.data };
+  assert.deepEqual(ok('preview-financial-document', policyInput), inspect(pass, p.doc, p.data, {...scope,members:[other]}));
+  reject('preview-financial-document', { ...policyInput, members: [member] }, 'PASS_SCOPE_DENIED');
+  reject('preview-financial-document', { ...input, operationId: 'unasked-write' }, 'PASS_SELECTION_REQUIRED');
+  reject('preview-financial-document', { ...input, rawPdf:'fixture: invented opaque bytes' }, 'PASS_SELECTION_REQUIRED');
+  reject('preview-financial-document', { ...input, document:'fixture: not a page transcript' }, 'PASS_DOCUMENT_INVALID');
+  reject('prepare-financial-create', input, 'PASS_SELECTION_REQUIRED');
+  reject('prepare-financial-create', { ...preparation, approval: {...approval,candidateId:'fixture-candidate-holding'} }, 'PASS_DOCUMENT_REVIEW_REQUIRED');
+  reject('prepare-financial-create', { ...preparation, approval: {...approval,candidateId:'fixture-candidate-withdrawal'} }, 'PASS_DOCUMENT_REVIEW_REQUIRED');
+  reject('prepare-financial-create', { ...preparation, approval: {...approval,previewSha256:'0'.repeat(64)} }, 'PASS_PREVIEW_CHANGED');
+  assert.deepEqual(bytes(), before);
+  assert.deepEqual(ok('verify'), state);
+  const intervening = ok('create', { operationId:'intervening-memory', expectedGeneration:0, input:memory() });
+  const after = bytes();
+  reject('prepare-financial-create', preparation, 'PASS_PREVIEW_CHANGED');
+  assert.deepEqual(bytes(), after);
+  assert.deepEqual(ok('receipt', { operationId:'intervening-memory' }), intervening);
+  // Real write occurs only via a fresh reviewed preparation and explicit ordinary create.
+  const latest = ok('preview-financial-document', input);
+  const ready = ok('prepare-financial-create', {...input,approval:{...approval,previewSha256:latest.sha256}});
+  const receipt = ok('create', {operationId:'explicit-confirm', ...ready});
+  assert.deepEqual(ok('receipt',{operationId:'explicit-confirm'}),receipt);
+  assert.equal(ok('preview-financial-document',input).rows[0].status,'already-current');
 });
