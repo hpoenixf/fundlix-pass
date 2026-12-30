@@ -1,12 +1,12 @@
 # Manual selected task handoff / 跨 Agent 手动任务交接
 
-**Source-only synthetic experiment (#57).** No personal data, actual
-conversations, private code or credentials. No published alpha endpoint,
+**Synthetic source and unpublished package candidate (#57).** No personal data, actual
+conversations, private code or credentials. The published alpha.1 does not include this endpoint; no
 automatic sync, vendor adapter, model call, or execution.
 
 A host supplies an explicitly reviewed, invented task and selects current
 memory records in one member scope, using the existing startup briefing
-selection (record IDs and current expected SHA-256). A source-only helper
+selection (record IDs and current expected SHA-256). The same helper
 wraps the actual current briefing with these separate task fields:
 
 - goal, progress, blocker and next action, using bounded fixture text;
@@ -37,6 +37,13 @@ const checked = verifyTaskHandoff(recipientPass, {
   asOf: independentlyObservedUtcTime, handoff: received
 })
 ```
+
+In a locally built, unpublished candidate, import the same helpers from
+`@fundlix/pass/task-handoff`. For the source CLI, use the existing synthetic
+vault binding with `task-handoff < selection.json` and
+`verify-task-handoff < review.json`. The review JSON must carry the same
+independently retained `memberId`, `expectedSha256`, `asOf` and received
+`handoff` shown above. No new permission, store or automatic transfer.
 
 The output has versioned `untrusted-task-data` authority and a separate
 `caller-reviewed-synthetic-task` source label for task fields; these are host

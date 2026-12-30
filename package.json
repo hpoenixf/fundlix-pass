@@ -11,6 +11,7 @@
     ".": "./src/service/pass.mjs",
     "./conversation-import": "./src/import/conversation.mjs",
     "./financial-document": "./src/import/financial-document.mjs",
+    "./task-handoff": "./src/import/task-handoff.mjs",
     "./references": "./src/domain/references.mjs",
     "./synthetic": "./src/synthetic.mjs"
   },
@@ -29,6 +30,7 @@
     "src/domain/references.mjs",
     "src/import/conversation.mjs",
     "src/import/financial-document.mjs",
+    "src/import/task-handoff.mjs",
     "src/mcp/stdio.mjs",
     "src/security/sealed.mjs",
     "src/service/pass.mjs",
@@ -38,6 +40,7 @@
     "docs/security.md",
     "docs/conversation-import.md",
     "docs/financial-document.md",
+    "docs/task-handoff-experiment.md",
     "docs/mcp-stdio.md"
   ],
   "description": "Experimental synthetic-only local fixture toolkit. Not for real personal data, passwords, credentials, bills or policies.",
