@@ -416,6 +416,7 @@ test(
       'docs/security.md',
       'docs/conversation-import.md',
       'docs/financial-document.md',
+      'docs/task-handoff-experiment.md',
       'docs/mcp-stdio.md',
       'src/cli.mjs',
       'src/core/codec.mjs',
@@ -423,6 +424,7 @@ test(
       'src/domain/references.mjs',
       'src/import/conversation.mjs',
       'src/import/financial-document.mjs',
+      'src/import/task-handoff.mjs',
       'src/mcp/stdio.mjs',
       'src/security/sealed.mjs',
       'src/service/pass.mjs',
@@ -477,6 +479,7 @@ test(
     if(typeof prepareConversationExtraction !== 'function') throw new Error('missing public export');
     import { readFinancialDocumentState, previewFinancialDocument, prepareFinancialDocumentCreate } from '@fundlix/pass/financial-document';
     import { previewReference, searchReferences } from '@fundlix/pass/references';
+    import { prepareTaskHandoff, verifyTaskHandoff, parseTaskHandoffCopy } from '@fundlix/pass/task-handoff';
     import { createHash } from 'node:crypto';
     const [directory,ownerId,memberId,recordId] = process.argv.slice(1);
     const pass = openPass(syntheticPassOptions(directory,ownerId));
@@ -501,7 +504,16 @@ test(
         searchReferences(pass,{members:[memberId],titleContains:null,tag:'fixture-tag-agent'}).length !== 0)
       throw new Error('incorrect installed reference preview');
     const value = pass.read({memberId,recordId,revision:null});
-    process.stdout.write(JSON.stringify(value));
+    const selection = {memberId, records:[{recordId,expectedSha256:value.sha256}], task:{
+      reviewedAt:'2026-01-15T09:00:00Z', validUntil:'2026-01-16T09:00:00Z',
+      goal:'fixture: review notes', artifacts:[], progress:'fixture: first example read',
+      blocker:null,nextAction:'fixture: compare notes',evidenceLinks:[]
+    }};
+    const handoff=prepareTaskHandoff(pass,selection);
+    const review={memberId,expectedSha256:handoff.sha256,asOf:'2026-01-15T12:00:00Z',
+      handoff:parseTaskHandoffCopy(Buffer.from(JSON.stringify(handoff)))};
+    const checked=verifyTaskHandoff(pass,review);
+    process.stdout.write(JSON.stringify({value,selection,handoff,review,checked}));
   `;
     const sdk = spawnSync(
       process.execPath,
@@ -509,7 +521,17 @@ test(
       { cwd: consumer, encoding: 'utf8', timeout: 10000 }
     );
     assert.equal(sdk.status, 0, sdk.stderr);
-    assert.deepEqual(JSON.parse(sdk.stdout), viaCli);
+    const sdkResult=JSON.parse(sdk.stdout);
+    assert.deepEqual(sdkResult.value, viaCli);
+    assert.deepEqual(cli(dir, 'task-handoff', sdkResult.selection, cliBin),sdkResult.handoff);
+    assert.deepEqual(cli(dir, 'verify-task-handoff', sdkResult.review, cliBin),sdkResult.checked);
+    assert.equal(sdkResult.checked.status,'current');
+    const badReview={...sdkResult.review,expectedSha256:'b'.repeat(64)};
+    const badHandoff=spawnSync(cliBin,cliArgs(dir,'verify-task-handoff'),{
+      cwd:consumer,input:JSON.stringify(badReview),encoding:'utf8',timeout:10000});
+    assert.equal(badHandoff.status,1);
+    assert.equal(badHandoff.stdout,'');
+    assert.equal(JSON.parse(badHandoff.stderr).code,'PASS_HANDOFF_INTEGRITY');
     // Execute the actual installed bin, not the uninstalled source entry.
     const mcp = spawnSync(mcpBin, mcpArgs(dir, id), {
       cwd: consumer,

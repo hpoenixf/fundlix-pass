@@ -11,6 +11,7 @@ import {
 
 import { selectFinancialSummary } from './import/financial-document.mjs';
 import { searchReferences } from './domain/references.mjs';
+import { prepareTaskHandoff, verifyTaskHandoff } from './import/task-handoff.mjs';
 
 const MAX_INPUT = 1024 * 1024;
 const HELP = `Fundlix Pass (synthetic candidate only)
@@ -22,6 +23,7 @@ Explicit selected extraction rollback: rollback-extraction
 Explicit local self-report confirmation: review-memory
 Read-only selected memory handoff: briefing (JSON or Markdown), verify-briefing (JSON wrapper)
 Direct copy: verify-briefing --member ID (raw JSON or generated Markdown on stdin)
+Read-only selected task handoff: task-handoff, verify-task-handoff (JSON)
 Read-only selected financial fields: financial-summary (JSON)
 Read-only selected references: search-references (title/tag filters, JSON)
 Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
@@ -63,6 +65,8 @@ const commands = new Set([
   'review-memory',
   'briefing',
   'verify-briefing',
+  'task-handoff',
+  'verify-task-handoff',
   'financial-summary',
   'search-references'
 ]);
@@ -154,6 +158,8 @@ try {
             export: pass.exportRecords,
             briefing: pass.startupBriefing,
             'verify-briefing': pass.verifyBriefing,
+            'task-handoff': (value) => prepareTaskHandoff(pass, value),
+            'verify-task-handoff': (value) => verifyTaskHandoff(pass, value),
             'review-memory': pass.reviewMemory,
             'commit-extraction': pass.commitExtraction,
             'rollback-extraction': pass.rollbackExtraction,
