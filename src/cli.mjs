@@ -9,7 +9,9 @@ import {
   previewConversationExtraction
 } from './import/conversation.mjs';
 
-import { selectFinancialSummary } from './import/financial-document.mjs';
+import {
+  selectFinancialSummary, readFinancialDocumentState, previewFinancialDocument, prepareFinancialDocumentCreate
+} from './import/financial-document.mjs';
 import { searchReferences } from './domain/references.mjs';
 import { prepareTaskHandoff, verifyTaskHandoff } from './import/task-handoff.mjs';
 
@@ -24,6 +26,7 @@ Explicit local self-report confirmation: review-memory
 Read-only selected memory handoff: briefing (JSON or Markdown), verify-briefing (JSON wrapper)
 Direct copy: verify-briefing --member ID (raw JSON or generated Markdown on stdin)
 Read-only selected task handoff: task-handoff, verify-task-handoff (JSON)
+Read-only synthetic document review: preview-financial-document, prepare-financial-create (JSON)
 Read-only selected financial fields: financial-summary (JSON)
 Read-only selected references: search-references (title/tag filters, JSON)
 Local synthetic MCP: fundlix-pass-mcp --synthetic --vault DIR --owner ID --member ID --record UUID
@@ -67,6 +70,8 @@ const commands = new Set([
   'verify-briefing',
   'task-handoff',
   'verify-task-handoff',
+  'preview-financial-document',
+  'prepare-financial-create',
   'financial-summary',
   'search-references'
 ]);
@@ -142,6 +147,17 @@ try {
                 );
         } else if (command === 'search-references') {
           result = searchReferences(pass, value);
+        } else if (command === 'preview-financial-document' || command === 'prepare-financial-create') {
+          const preparing = command === 'prepare-financial-create';
+          exact(value, ['members', 'document', 'extraction', ...(preparing ? ['approval'] : [])],
+            'PASS_SELECTION_REQUIRED');
+          const scope = { mode: options.mode, ownerId: options.ownerId, members: value.members };
+          const current = readFinancialDocumentState(pass, scope);
+          // Reuse the SDK review and generation check. This command never writes;
+          // a separate explicit create with operationId remains the only commit.
+          result = preparing
+            ? prepareFinancialDocumentCreate(scope, value.document, value.extraction, current, value.approval)
+            : previewFinancialDocument(scope, value.document, value.extraction, current);
         } else if (command === 'financial-summary') {
           exact(value, ['members', 'recordId', 'memberId', 'expectedSha256', 'fields'],
             'PASS_SELECTION_REQUIRED');
