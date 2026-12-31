@@ -56,6 +56,14 @@ echo 'unselected' | HOME="$root/home-user" "$note" save second
 probe env HOME="$root/home-user" FUNDLIX_PASS_NOTE=work DSH_NOTE_TEST_BIN="$note" dsh web
 HOME="$root/home-user" "$note" remove work
 echo 'Local note + isolated sessions + replacement OK'
+"$root/consumer/node_modules/.bin/fundlix-dsh-memory" doctor
+# Exercise the actual published reader/writer in a separate disposable home.
+mkdir "$root/legacy" "$root/upgrade"
+old=$(npm pack @fundlix/dsh-pass@0.1.0-alpha.6 --ignore-scripts --silent --pack-destination "$root/legacy")
+echo "ac955f614da756716be12456821c7117d6ca50faac4f0dadb488b774acfe50c3  $root/legacy/$old" | sha256sum -c -
+npm install --prefix "$root/legacy" --ignore-scripts --no-audit --no-fund "$root/legacy/$old"
+HOME="$root/upgrade" python3 private-terminal.py upgrade
+echo 'Published alpha.6 vault and backup compatible'
 mkdir "$root/test-private"
 HOME="$root/test-private" python3 private-terminal.py prepare
 echo 'Private TTY lifecycle + rotation + backup restore OK'

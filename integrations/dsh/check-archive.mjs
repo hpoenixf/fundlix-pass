@@ -14,10 +14,10 @@ for (const file of files) {
 }
 const pkg = JSON.parse(readFileSync('package.json'));
 assert.equal(pkg.name, '@fundlix/dsh-pass');
-assert.match(pkg.version, /^0\.1\.0-alpha\.[1-9]\d*$/);
+assert.equal(pkg.version, '1.0.0');
 assert.deepEqual(pkg.dependencies, { '@fundlix/pass': '0.1.0-alpha.1' });
 assert.deepEqual(pkg.publishConfig, {
-  access: 'public', tag: 'next', registry: 'https://registry.npmjs.org/'
+  access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/'
 });
 assert.deepEqual(Object.keys(pkg.scripts), ['test']);
 const bytes = readFileSync(archive);

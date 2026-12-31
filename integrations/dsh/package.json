@@ -1,6 +1,6 @@
 {
   "name": "@fundlix/dsh-pass",
-  "version": "0.1.0-alpha.6",
+  "version": "1.0.0",
   "description": "Encrypted local memories with per-session consent for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
@@ -12,7 +12,7 @@
     "url": "git+https://github.com/hpoenixf/fundlix-pass.git",
     "directory": "integrations/dsh"
   },
-  "publishConfig": { "access": "public", "tag": "next", "registry": "https://registry.npmjs.org/" },
+  "publishConfig": { "access": "public", "tag": "latest", "registry": "https://registry.npmjs.org/" },
   "engines": { "node": ">=24.24.0 <25", "dsh": "0.4.0-rc.2" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "dependencies": { "@fundlix/pass": "0.1.0-alpha.1" },

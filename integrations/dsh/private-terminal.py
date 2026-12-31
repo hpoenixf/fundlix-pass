@@ -6,7 +6,7 @@ from pathlib import Path
 import pexpect
 
 home = Path.home()
-assert home.name == 'test-private' and home.parent == Path(os.environ['DSH_HOME']).parent
+assert home.name == ('upgrade' if sys.argv[1] == 'upgrade' else 'test-private') and home.parent == Path(os.environ['DSH_HOME']).parent
 binary = str(home.parent / 'consumer/node_modules/.bin/fundlix-dsh-memory')
 vault = home / '.fundlix-private/vault'
 password = 'only-a-test-password'
@@ -28,7 +28,24 @@ def run(args, inputs, ok=True):
     assert password not in log and other not in log and backup not in log
     return log
 
-if sys.argv[1] == 'prepare':
+if sys.argv[1] == 'upgrade':
+    current = binary
+    binary = str(home.parent / 'legacy/node_modules/.bin/fundlix-dsh-memory')
+    run(['init'], [password, password])
+    rid = re.search(r'[a-f0-9]{32}', run(['add'], [password, note]))[0]
+    copy = str(home / 'snapshot')
+    run(['backup', copy], [password, backup, backup])
+    old = vault.read_bytes()
+    binary = current
+    assert note in run(['show', rid], [password])
+    assert '记录数 1' in run(['verify-backup', copy], [backup])
+    assert old == vault.read_bytes()
+    run(['replace', rid], [password, 'edited after upgrade'])
+    assert 'edited after upgrade' in run(['show', rid], [password])
+    vault.rename(home / 'upgraded')
+    run(['restore', copy], [backup, other, other])
+    assert note in run(['show', rid], [other])
+elif sys.argv[1] == 'prepare':
     assert not vault.exists()
     run(['init'], [password, password])
     result = run(['add'], [password, note])
@@ -44,6 +61,12 @@ if sys.argv[1] == 'prepare':
     original = copy.read_bytes()
     run(['backup', str(copy)], [password, backup, backup], False)
     assert original == copy.read_bytes()
+    snapshot = vault.read_bytes()
+    report = run(['verify-backup', str(copy)], [backup])
+    assert '记录数 2' in report and note not in report and rid not in report
+    run(['verify-backup', str(copy)], [password], False)
+    run(['share', rid, 'invalid-code'], [], False)
+    assert original == copy.read_bytes() and snapshot == vault.read_bytes()
     before = vault.read_bytes()
     run(['rotate'], [password, other, password], False)
     assert before == vault.read_bytes()
@@ -62,9 +85,13 @@ if sys.argv[1] == 'prepare':
     run(['restore', str(copy)], [other], False)
     assert not vault.exists()
     copy.write_bytes(original[:len(original)//2])
+    run(['verify-backup', str(copy)], [backup], False)
     run(['restore', str(copy)], [backup], False)
     assert not vault.exists()
     copy.write_bytes(original)
+    run(['verify-backup', str(copy)], [backup])
+    run(['restore', str(copy)], [backup, backup, backup], False)
+    assert not vault.exists()
     run(['restore', str(home / 'copy')], [backup, password, password])
     assert note in run(['show', rid], [password])
     (home / 'test-id').write_text(rid)
