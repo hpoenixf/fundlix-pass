@@ -21,6 +21,9 @@ cleanup() {
 trap cleanup EXIT
 if [[ $# == 0 ]]; then
   archive="$root/$(npm pack --silent --ignore-scripts --pack-destination "$root")"
+  if [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
+    node release.mjs preview "$archive"
+  fi
 else
   archive=$(realpath "$1")
 fi

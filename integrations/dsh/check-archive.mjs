@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { validate } from './release.mjs';
 
 const archive = process.argv[2];
 const files = ['LICENSE', 'README.md', 'cordis.patch.yml', 'demo.mjs', 'fixture.mjs', 'index.mjs', 'local.mjs', 'note-cli.mjs', 'notes.mjs', 'vault.mjs', 'memory-cli.mjs', 'private-session.mjs', 'package.json'];
@@ -13,13 +14,7 @@ for (const file of files) {
   assert.ok(bytes.equals(readFileSync(file)), 'Unexpected bytes in ' + file);
 }
 const pkg = JSON.parse(readFileSync('package.json'));
-assert.equal(pkg.name, '@fundlix/dsh-pass');
-assert.equal(pkg.version, '1.0.0');
-assert.deepEqual(pkg.dependencies, { '@fundlix/pass': '0.1.0-alpha.1' });
-assert.deepEqual(pkg.publishConfig, {
-  access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/'
-});
-assert.deepEqual(Object.keys(pkg.scripts), ['test']);
+validate(pkg, 'dsh-v' + pkg.version);
 const bytes = readFileSync(archive);
 console.log(pkg.name + '@' + pkg.version);
 console.log('SHA256', createHash('sha256').update(bytes).digest('hex'));
