@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
-import { approve, channel, lock, revoke } from '../src/private/grants.mjs';
+import { approve, channel, lock, pendingCodex, revoke } from '../src/private/grants.mjs';
 import { commit, decode, encode, grantFor, token, transaction } from '../src/private/vault.mjs';
 import { handle } from './codex/hook.mjs';
 import { dispatch } from '../src/private/host.mjs';
@@ -62,12 +62,17 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
       input: JSON.stringify(event(prompt))
     }));
     const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/index.mjs')));
-    const { tool } = await plugin();
+    const pluginInstance = await plugin();
+    const { tool } = pluginInstance;
     const oc = (action, sessionID = 'same') => tool['pass_' + action].execute({}, { sessionID, ask: async () => {} });
     const codeOf = text => text.match(/share ([a-f0-9]{32})/)[1];
     const a = codeOf(codex('pass request').reason);
     const b = codeOf(await oc('request'));
+    assert.equal(pendingCodex('same').code, a);
+    assert.throws(() => pendingCodex('other'));
     for (const code of [a, b]) approve(code, grant);
+    assert.throws(() => pendingCodex('same'));
+    assert.throws(() => approve(a, grant));
     for (const [host, code] of [['codex', b], ['opencode', a]]) {
       assert.throws(() => dispatch(host, 'same', 'read', code));
       assert.throws(() => dispatch(host, 'same', 'clear', code));
@@ -84,7 +89,12 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
     assert.match(await oc('read'), /paper kites/);
     assert.doesNotMatch(await oc('read'), /paper kites/);
     // Competing processes must not both receive the same one-shot record.
+    const stale = codeOf(codex('pass request').reason);
+    assert.equal(pendingCodex('same').code, stale);
+    assert.ok(revoke(stale));
+    assert.throws(() => pendingCodex('same'));
     const race = codeOf(codex('pass request').reason);
+    assert.equal(pendingCodex('same').code, race);
     approve(race, grant);
     const attempts = await Promise.all(Array.from({ length: 8 }, async () => {
       const run = promisify(execFile)(process.execPath, [join(out, 'codex/hook.mjs')], { timeout: 15000 });
@@ -105,6 +115,15 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
     assert.doesNotMatch(await reading, /paper kites/);
     assert.equal(revoke(pending), false);
     assert.doesNotMatch(cleared, /unavailable/);
+
+    const abandoned = codeOf(await oc('request'));
+    approve(abandoned, grant);
+    const deleted = Promise.withResolvers();
+    const late = tool.pass_read.execute({}, { sessionID: 'same', ask: () => deleted.promise });
+    await pluginInstance.event({ event: { type: 'session.deleted', properties: { info: { id: 'same' } } } });
+    deleted.resolve();
+    assert.doesNotMatch(await late, /paper kites/);
+    assert.equal(revoke(abandoned), false);
 
     for (const stop of [revoke, lock, code => channel('codex', 'same').clear(code)]) {
       const code = codeOf(codex('pass request').reason);

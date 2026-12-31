@@ -9,8 +9,9 @@ import subprocess
 import tempfile
 import threading
 import urllib.request
-import pexpect
 import secrets
+
+import pexpect
 
 root = Path(__file__).resolve().parent
 node = shutil.which('node')
@@ -48,7 +49,6 @@ class Provider(http.server.BaseHTTPRequestHandler):
             emit({'id':'chatcmpl-test','object':'chat.completion.chunk','created':1,'model':'fixture',
                   'choices':[{'index':0,'delta':part,'finish_reason':reason}]})
         self.wfile.write(b'data: [DONE]\n\n')
-
 
 
 password = 'only-disposable-fixture'
@@ -108,9 +108,10 @@ def check_codex(home, env, provider):
     read = 'pass read ' + code[1]
     turn(read)
     assert not seen, 'foreign thread reached provider'
-    turn(read, thread[1])
+    # A blocked receipt must never contain a private record.
+    assert 'paper kites' not in turn(read, thread[1])
     assert len(seen)==1 and 'paper kites' in json.dumps(seen) and 'other fixture' not in json.dumps(seen)
-    turn(read, thread[1])
+    assert 'paper kites' not in turn(read, thread[1])
     assert len(seen)==1, 'replay reached provider'
     print('Codex CLI control turn, thread isolation, read and replay OK')
 
@@ -126,6 +127,7 @@ def opencode(home, env, provider):
     with subprocess.Popen([oc,'serve','--hostname','127.0.0.1','--port','0'],
                           cwd=home,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True) as proc:
         try:
+            found = None
             for line in proc.stdout:
                 found = re.search('http://127.0.0.1:[0-9]+',line)
                 if found:
@@ -163,11 +165,12 @@ def opencode(home, env, provider):
             assert 'paper kites' in tool(a,'pass_read')
             assert 'paper kites' in json.dumps(seen)
             assert 'No Pass request' in tool(a,'pass_read')
+            seen.clear()
             code = re.search('share ([a-f0-9]{32})',tool(b,'pass_request'))[1]
             approve(env, code)
             assert 'Revoked' in tool(b,'pass_clear')
             assert 'No Pass request' in tool(b,'pass_read')
-            assert 'other fixture' not in json.dumps(seen)
+            assert 'other fixture' not in json.dumps(seen) and 'paper kites' not in json.dumps(seen)
             print('OpenCode real host session isolation, approval, read and replay OK')
         finally:
             proc.terminate()

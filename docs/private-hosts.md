@@ -46,7 +46,13 @@ codex
 
 Check that the bundled UserPromptSubmit hook is enabled and trusted. Use
 the exact prompt `pass request`. The hook blocks this control turn and displays
-a terminal command. In the other pane run `fundlix-pass-memory share CODE`
+a terminal command. Some clients, including headless Codex 0.180.0, can
+omit the blocked-turn message. In that case take the exact thread ID from
+the `thread.started` event in `codex exec --json` and run
+`fundlix-pass-memory pending-codex THREAD_ID` in the other terminal. This
+looks up only the latest pending request for that thread during its original
+three-minute window. It does not unlock the vault or grant access.
+In the other pane run `fundlix-pass-memory share CODE`
 with the displayed code. Back in the same thread send `pass status CODE`,
 `pass read CODE` or `pass clear CODE`. Only read adds data to the model turn.
 The JSON-wrapped data is added as developer context. Use only trusted
@@ -79,3 +85,15 @@ for one request or `fundlix-pass-memory lock` for all current Pass grants in
 this Linux session before exiting. Other kernel sessions are independent.
 Remove the Codex plugin with `codex plugin remove pass@fundlix` and restart
 OpenCode without the temporary configuration. Keep the vault and backups.
+
+## Host acceptance
+
+Run `bash integrations/live-hosts.sh` on a disposable Linux x64 runner with
+Node 24.24, keyutils, python3-pexpect, systemd password tools and npm.
+It installs pinned CLI versions into a temporary directory and starts a
+fresh kernel session for each. Only the synthetic fixture and a loopback
+provider are used. OpenCode allows the test tools in this temporary profile.
+Codex uses its one-invocation hook automation option on the freshly built
+plugin in an empty home. This does not exercise interactive hook review or
+persist trust. Never run this harness on an unreviewed checkout. Host-side
+retention of a previously read record is outside the scope of replay checks.
