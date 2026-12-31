@@ -73,22 +73,18 @@ permission. No stable or real-data release is authorized by this workflow.
 
 ## Separate DSH bundle releases
 
-The root workflow only publishes `@fundlix/pass`. The plugin has its own
-`publish-dsh.yml` and `dsh-v0.1.0-alpha.N` tag namespace. Ordinary pushes,
-PRs and core release tags cannot initiate a DSH publication.
+The protected tag `dsh-v1.0.0` triggers `publish-dsh.yml` on the reviewed main
+commit. This release promotes only `@fundlix/dsh-pass` to latest. Its previous
+latest must be the staging placeholder or the same verified version. The
+alpha.6 package remains on next as the upgrade baseline. Core tags are separate.
 
-After the first approved plugin release, protect the `dsh-v*` tags against
-unauthorized creation, deletion and modification. Permit this tag pattern
-in the repository's `npm-production` environment. Configure npm trusted
-publishing on **@fundlix/dsh-pass only** for GitHub Actions, owner
-`hpoenixf`, repo `fundlix-pass`, workflow `publish-dsh.yml`, environment
-`npm-production`, with direct publish enabled. Verify the settings on both
-services before tagging. This file does not establish those permissions.
+Keep the dsh-v* admin-only tag rule, the npm-production tag allowlist and
+the npm trusted publisher for hpoenixf/fundlix-pass, publish-dsh.yml,
+npm-production. Only the publish job has OIDC write permission. No registry
+credentials are needed for the isolated Linux tests or anonymous readback.
 
-For subsequent releases, merge a reviewed plugin version and its exact file
-allowlist on main. Create a fresh protected tag matching the plugin version.
-Qualification on Ubuntu requires kernel keyrings and runs the packaged
-DSH Web and terminal checks in isolated sessions. Only the publish job has
-OIDC permission. The consumer job checks the public next tag and tarball.
-Do not rerun an ambiguous publication until the registry has been checked.
-A matching existing next version skips the upload but must pass readback.
+Check the archive allowlist and checksum, legacy upgrade and recovery,
+TTY prompts, kernel session, DSH Web and uninstall before publication.
+If only readback fails, verify the registry and retry the consumer job alone.
+Never move an existing tag. For future versions review the explicit version
+and predecessor checks in the workflow and check-archive.mjs in the release PR.

@@ -1,7 +1,7 @@
-name: Publish DSH plugin preview
+name: Publish DSH plugin 1.0
 on:
   push:
-    tags: ['dsh-v0.1.0-alpha.[0-9]+']
+    tags: ['dsh-v1.0.0']
 permissions:
   contents: read
 concurrency:
@@ -86,14 +86,15 @@ jobs:
           cd "$RUNNER_TEMP/verified"
           echo "$SHA  plugin.tgz" | sha256sum -c -
           version="${GITHUB_REF_NAME#dsh-v}"
-          [[ "$version" =~ ^0\.1\.0-alpha\.[1-9][0-9]*$ ]]
+          test "$version" = 1.0.0
           test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).name")" = '@fundlix/dsh-pass'
           test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")" = "$version"
-          prev=$(npm view @fundlix/dsh-pass dist-tags.next --prefer-online)
-          [[ "$prev" =~ ^0\.1\.0-alpha\.[1-9][0-9]*$ ]]
+          test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).publishConfig.tag")" = latest
+          prev=$(npm view @fundlix/dsh-pass dist-tags.latest --prefer-online)
           if [[ "$prev" != "$version" ]]; then
-            node -e 'if (BigInt(process.argv[1]) >= BigInt(process.argv[2])) process.exit(1)' "${prev##*.}" "${version##*.}"
-            npm publish ./plugin.tgz --tag next --access public --provenance --ignore-scripts --fetch-retries=0
+            # Refuse to overwrite an unexpected stable channel.
+            test "$prev" = 0.0.0-stage
+            npm publish ./plugin.tgz --tag latest --access public --provenance --ignore-scripts --fetch-retries=0
           fi
   consumer:
     needs: [qualify, publish]
@@ -104,23 +105,24 @@ jobs:
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Read back anonymous package and next tag
+      - name: Read back anonymous package and latest tag
         env:
           SHA: ${{ needs.qualify.outputs.sha }}
         run: |
           set -euo pipefail
           cd "$(mktemp -d)"
           version="${GITHUB_REF_NAME#dsh-v}"
-          # The registry may expose next before the tarball reaches its CDN.
+          # The registry may expose latest before the tarball reaches its CDN.
           for delay in 0 5 10 20 30 60 60 60 60 60 60 60; do
             sleep "$delay"
-            if [[ "$(npm view @fundlix/dsh-pass dist-tags.next --prefer-online --fetch-retries=0)" == "$version" ]] &&
+            if [[ "$(npm view @fundlix/dsh-pass dist-tags.latest --prefer-online --fetch-retries=0)" == "$version" ]] &&
                file=$(npm pack "@fundlix/dsh-pass@$version" --loglevel=error --ignore-scripts --prefer-online --fetch-retries=0); then
               echo "$SHA  $file" | sha256sum -c -
               npm install "./$file" --ignore-scripts --no-audit --no-fund
               node_modules/.bin/fundlix-dsh-memory help
+              node_modules/.bin/fundlix-dsh-memory doctor
               exit 0
             fi
-            echo "Waiting for public next tag and archive for $version"
+            echo "Waiting for public latest tag and archive for $version"
           done
           exit 1

@@ -1,26 +1,31 @@
 # Fundlix Pass × DeepSeek Harness
 
-## 私人记忆 · Linux 本地 Alpha
+## 私人记忆 · Linux 本地版 1.0.0
 
 可以只用终端加密管理自己的文字，默认不发给模型。开启 DSH 时，只分享在终端核对并批准的那一条。旧的 `fundlix-dsh-note` 仍是明文便签，旧的 MCP 仅供虚构数据使用，二者均不会自动迁移。
 
 **适用范围**：可信单用户 Linux、本地文件系统、Node.js 24.24.0、systemd-ask-password、util-linux 的 flock。分享给 DSH Web 0.4.0-rc.2 还需要 keyutils 及允许使用 Linux 会话密钥环的环境。在 Debian 系桌面可安装 `keyutils`。只在可信终端运行，确认 PATH 中使用系统安装的 keyctl，不要使用共享机器、不受信任的插件或远程暴露的 DSH。没有独立安全审计，请先用可重新创建的低敏记忆，确认备份恢复后再逐步使用。不要存账户口令、密钥、受监管材料或他人隐私。
 
+1.0 支持本机私人库 CLI 和指定版本的 DSH Web 分享流程。DSH 宿主仍为候选版。明文偏好与虚构演示独立使用，演示依赖的 @fundlix/pass 仍为 alpha。无需把私人记录导入演示库。此版本不提供云同步、多人隔离或自动记忆提取。
+
 ### 单独使用加密库
 
-将本地压缩包放进空目录，在该目录执行。以下命令不需要模型账号。
+在空目录执行以下命令，无需模型账号。已安装旧版时，先看下方升级步骤，跳过 init。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.6.tgz"
+archive="$PWD/$(npm pack @fundlix/dsh-pass@1.0.0 --silent --ignore-scripts)"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
+fundlix-dsh-memory doctor
 fundlix-dsh-memory init
 fundlix-dsh-memory add
 fundlix-dsh-memory list
 fundlix-dsh-memory search
 ```
 
-每次操作在本机终端输入口令。使用密码管理器生成并另存独立长口令（至少 16 字节），不要在聊天、环境变量或命令参数里填写。正文、搜索词和口令输入不回显。每条单行最多 8192 字节，最多 128 条。终端输入还可能受系统限制。`list` 和 `search` 在终端显示 ID 与前 32 个字符，注意屏幕、录屏及滚动历史。将下文的 ID 换成列表中的 32 位标识。
+`doctor` 不打开库，检查 Node.js、Linux、flock 和口令工具。可选的密钥环显示 unavailable 时仍能单独管理库。visible 仅代表可见，分享还需要实际读写授权。
+
+每次读写在本机终端输入口令。使用密码管理器生成并另存独立长口令（至少 16 字节），不要在聊天、环境变量或命令参数里填写。正文、搜索词和口令输入不回显。每条单行最多 8192 字节，最多 128 条。终端输入还可能受系统限制。`list` 和 `search` 在终端显示 ID 与前 32 个字符，注意屏幕、录屏及滚动历史。将下文的 ID 换成列表中的 32 位标识。
 
 | 命令（前面加 fundlix-dsh-memory） | 效果 |
 | --- | --- |
@@ -29,18 +34,25 @@ fundlix-dsh-memory search
 | `remove ID` | 输入 REMOVE 后从当前库删除，不清除旧备份 |
 | `rotate` | 更换库口令并重新加密所有记录 |
 | `backup /path/to/new.backup` | 另设不同的备份口令，拒绝覆盖，写入后比对 |
+| `verify-backup /path/to/new.backup` | 用备份口令验证可读性和完整性，仅显示记录数，不与当前库比较，也不写入库 |
 | `restore /path/to/new.backup` | 在没有现存库的账号下用备份口令解密，另设库口令并重建 |
 
 备份文件须放在支持硬链接和目录同步的可信本地文件系统。程序先写完密文并同步，再创建目标文件名。若中断时恰好留下两个硬链接，恢复会拒绝多链接文件。请保留原库和原备份，把目标文件复制到新的私有目录成为独立文件，设置权限 0600，在空库环境执行 restore 核验。确认记录完整后再清理临时文件。进程中断测试不代表断电测试。
 
 首次添加后立即备份到自己控制的独立介质，单独保管备份口令。使用另一干净本机账号测试恢复，备份须由该账号持有且权限 0600。恢复不合并现存库。切勿为测试删除原库。旧口令仍可能解开旧备份，遗失两套口令且无其他副本无法找回。
 
+### 从 0.1.0-alpha.6 升级
+
+1. 在原授权终端运行 `fundlix-dsh-memory lock`，停止 DSH。用旧版 `backup` 另存新备份，保留原始文件与旧口令。
+2. 在同一系统用户的新安装目录按上方命令安装 1.0。运行 `doctor` 和 `fundlix-dsh-memory verify-backup /path/to/new.backup`。再用 `list`、`show ID` 核对原库。沿用 fundlix-private-v1 格式，读取不会改写文件。无需重新 init。
+3. 需要演练恢复时使用独立空环境，恢复口令须与备份口令不同。验证成功后再开始编辑。原有明文便签不会自动加密，旧的分享授权需要重新申请。
+
 ### 按会话分享给 DSH
 
 在上面的空目录继续。用一个独立内核会话同时启动 DSH 和授权终端。不要把 npm 登录环境、口令或正文交给宿主。
 
 ```bash
-npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2
+npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export DSH_HOME="$PWD/.dsh-pass-profile"
 dsh plugin --profile web add "$archive"
 keyctl session - bash --noprofile --norc
@@ -70,11 +82,11 @@ host_pid=$!
 不要放私人对话、公司内部信息、账号、密钥、账单、保单或身份资料。程序不检测敏感信息。
 本地偏好独立于合成数据保险库，不会经过演示密钥、MCP、自动同步或后台提取。
 
-在空目录放入已验证的插件压缩包。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
+在空目录执行。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.6.tgz"
-npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
+archive="$PWD/$(npm pack @fundlix/dsh-pass@1.0.0 --silent --ignore-scripts)"
+npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
 dsh plugin --profile web add "$archive"
@@ -105,11 +117,13 @@ fundlix-dsh-note remove writing
 
 ## 可选：虚构记忆演示（请用另一个终端）
 
-在空目录中放入经过核验的本地压缩包，使用与下文相同版本的 dsh。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
+请使用空目录和经过验证的 DSH 版本。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.6.tgz"
+archive="$PWD/$(npm pack @fundlix/dsh-pass@1.0.0 --silent --ignore-scripts)"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
+npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
+export PATH="$PWD/node_modules/.bin:$PATH"
 demo=$(./node_modules/.bin/fundlix-dsh-demo)
 export DSH_HOME="$demo/home"
 dsh plugin --profile web add "$archive"

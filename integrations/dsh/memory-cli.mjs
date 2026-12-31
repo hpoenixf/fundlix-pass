@@ -5,7 +5,7 @@ import { check, commit, decode, encode, grantFor, readBytes, token, transaction,
 import { approve, lock, revoke } from './private-session.mjs';
 
 const [action, id, code] = process.argv.slice(2);
-const usage = 'fundlix-dsh-memory init | list | search | add | show ID | replace ID | remove ID | rotate | backup FILE | restore FILE | share ID CODE | revoke CODE | lock';
+const usage = 'fundlix-dsh-memory doctor | verify-backup FILE | init | list | search | add | show ID | replace ID | remove ID | rotate | backup FILE | restore FILE | share ID CODE | revoke CODE | lock';
 function ask(label, visible = false) {
   check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
   const result = spawnSync('/usr/bin/systemd-ask-password',
@@ -34,13 +34,37 @@ function seal(records, pass) {
 function confirm(word) {
   check(ask('输入 ' + word + ' 确认:', true).toString() === word);
 }
+// Non-interactive. Never open a vault, list keys or emit command output.
+function doctor() {
+  const probe = (bin, args) => spawnSync(bin, args, { stdio: 'ignore', timeout: 3000 }).status === 0;
+  const [major, minor] = process.versions.node.split('.').map(Number);
+  const checks = [
+    ['Linux', process.platform === 'linux'],
+    ['Node.js 24.24+', major === 24 && minor >= 24],
+    ['flock', probe('/usr/bin/flock', ['--version'])],
+    ['systemd-ask-password', probe('/usr/bin/systemd-ask-password', ['--emoji=no', '--version'])]
+  ];
+  for (const [name, ok] of checks) console.log(name, ok ? 'OK' : 'unavailable');
+  console.log('DSH session keyring (optional)', probe('keyctl', ['show', '@s']) ? 'visible' : 'unavailable');
+  if (!checks.every(([, ok]) => ok)) process.exitCode = 1;
+}
+function verifyBackup() {
+  const bytes = readBytes(id);
+  password('备份口令', false, pass => {
+    const { records } = decode(bytes, pass);
+    console.log('备份可解密，记录数 ' + records.size);
+  });
+}
 function manage() {
   if (action === 'lock') { lock(); return; }
   if (action === 'revoke') { check(revoke(id)); return; }
   if (action === 'init' || action === 'restore') {
-    const records = action === 'init' ? new Map() :
-      password('备份口令', false, pass => decode(readBytes(id), pass).records);
-    password('新库口令', true, pass => commit(seal(records, pass), true));
+    const create = (records, previous) => password('新库口令', true, pass => {
+      if (previous) check(!pass.equals(previous));
+      commit(seal(records, pass), true);
+    });
+    if (action === 'init') create(new Map());
+    else password('备份口令', false, pass => create(decode(readBytes(id), pass).records, pass));
     return;
   }
   const bytes = readBytes();
@@ -90,12 +114,16 @@ function manage() {
 }
 try {
   if (!action || action === 'help') console.log(usage);
+  else if (action === 'doctor' && process.argv.length === 3) doctor();
   else {
     const nargs = { init: 0, list: 0, search: 0, add: 0, show: 1, replace: 1, remove: 1, rotate: 0,
-      backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };
+      'verify-backup': 1, backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };
     check(Object.hasOwn(nargs, action) && process.argv.length === 3 + nargs[action]);
     check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
-    if (action === 'lock' || action === 'revoke') manage();
+    if (['show', 'replace', 'remove', 'share', 'revoke'].includes(action)) check(/^[a-f0-9]{32}$/.test(id));
+    if (action === 'share') check(/^[a-f0-9]{32}$/.test(code));
+    if (action === 'verify-backup') verifyBackup();
+    else if (action === 'lock' || action === 'revoke') manage();
     else transaction(manage);
     console.error('OK');
   }
