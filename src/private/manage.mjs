@@ -1,9 +1,10 @@
 import { msg as translate } from './locale.mjs';
 import { spawnSync } from 'node:child_process';
+import { homedir } from 'node:os';
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { accessSync, constants, statSync, lstatSync } from 'node:fs';
-import { check, commit, decode, encode, ensureNewVault, grantFor, Guidance, readBytes, token,
+import { localAPFS, macPreview, check, commit, decode, encode, ensureNewVault, grantFor, Guidance, readBytes, token,
   transaction, readTransaction, validateText, backupNew } from './vault.mjs';
 import { pendingCodex, preflight, approve, keyctl, lock, revoke } from './grants.mjs';
 
@@ -39,12 +40,13 @@ export function run(command, version) {
   }
   const msg = (zh, en) => translate(zh, en).replaceAll('fundlix-pass-memory', command);
   const usage = [
-    command + ' ' + version + msg(' · Linux 本机加密记忆', ' · Linux local encrypted memory'),
+    command + ' ' + version + (macPreview ? msg(' · macOS 本机库预览（不能分享）', ' · macOS vault preview (no sharing)') : msg(' · Linux 本机加密记忆', ' · Linux local encrypted memory')),
     msg('首次使用   doctor → init → add → list → backup FILE → verify-backup FILE', 'Start   doctor → init → add → list → backup FILE → verify-backup FILE'),
     msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
     msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
+    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.')] : [
     msg('会话分享   share [ID] CODE | revoke CODE | lock（仅当前内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current kernel session only)'),
-    msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID'),
+    msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID')]),
     msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
     msg('示例   fundlix-pass-memory doctor', 'Example   fundlix-pass-memory doctor')
   ].join('\n');
@@ -52,6 +54,15 @@ export function run(command, version) {
   const ringHelp = msg('请检查 keyutils 和 Linux 会话密钥环，确保与宿主在同一授权终端中运行。', 'Check keyutils and use the same Linux session keyring as the host.');
 
   function ask(label, visible = false) {
+    if (macPreview) {
+      const script = fileURLToPath(new URL('./terminal.mjs', import.meta.url));
+      const input = spawnSync(process.execPath, [script, label], {
+        stdio: ['inherit', 'pipe', 'inherit'], timeout: 125000, maxBuffer: 16384
+      });
+      if (input.status === 0 && input.stdout?.length) return input.stdout;
+      input.stdout?.fill(0);
+      throw new Guidance(msg('已取消输入。', 'Input cancelled.'));
+    }
     const result = spawnSync('/usr/bin/systemd-ask-password',
       ['--timeout=120', '--emoji=no', '-n', '--echo=' + (visible ? 'yes' : 'no'), label],
       { stdio: ['inherit', 'pipe', 'inherit'], timeout: 125000, maxBuffer: 16384 });
@@ -88,6 +99,16 @@ export function run(command, version) {
     const probe = (bin, args) => spawnSync(bin, args, { stdio: 'ignore', timeout: 3000 }).status === 0;
     const linux = process.platform === 'linux';
     const [major, minor] = process.versions.node.split('.').map(Number);
+    if (macPreview) {
+      const local = localAPFS(homedir());
+      const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
+      console.log(command, version, '· macOS arm64 · Node.js 24.24+ (<25)');
+      console.log('Local APFS', local ? 'OK' : 'unavailable');
+      console.log('TTY', tty ? 'OK' : 'unavailable');
+      console.log('Pass sharing (optional)', msg('未开放，仅限虚构数据测试。', 'disabled. Fixtures only.'));
+      if (!local || !tty) process.exitCode = 1;
+      return;
+    }
     const checks = [
       ['Linux', linux, msg('仅支持 Linux 本地文件系统。macOS 和 Windows 暂无原生支持。', 'Linux local filesystems only. No native macOS or Windows support.')],
       ['Node.js 24.24+ (<25)', major === 24 && minor >= 24, msg('请切换到已验证的 Node.js 24.24.0。', 'Use the tested Node.js 24.24.0 runtime.')],
@@ -200,7 +221,13 @@ export function run(command, version) {
     if (['show', 'replace', 'remove'].includes(action)) check(valid(id), msg('记录 ID 须为 list 显示的 32 位小写十六进制值。', 'Use the full 32-character lowercase hex ID from list.'));
     if (action === 'share' || action === 'revoke') check(valid(action === 'share' ? code : id), msg('请核对 /pass request 给出的完整请求码。', 'Check the full request code from /pass request.'));
     check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY, terminal);
-    check(process.platform === 'linux', msg('仅支持 Linux。请运行 fundlix-pass-memory doctor。', 'Linux only. Run fundlix-pass-memory doctor.'));
+    if (macPreview) {
+      check(!['pending-codex', 'lock', 'share', 'revoke'].includes(action),
+        msg('macOS 预览版不支持会话授权。', 'Session sharing disabled on macOS.'));
+      check(localAPFS(homedir()), msg('需要本地 APFS。', 'Local APFS required.'));
+      if (action === 'backup') check(localAPFS(dirname(id)));
+      if (action === 'restore' || action === 'verify-backup') check(localAPFS(id));
+    } else check(process.platform === 'linux', msg('仅支持 Linux。请运行 fundlix-pass-memory doctor。', 'Linux only. Run fundlix-pass-memory doctor.'));
     if (action === 'pending-codex') {
       try {
         const pending = pendingCodex(id);

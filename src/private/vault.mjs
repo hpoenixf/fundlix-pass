@@ -1,4 +1,4 @@
-// Linux single-owner vault. A host receives one record key, never the index key.
+// Single-owner vault. A host receives one record key, never the index key.
 import { msg } from './locale.mjs';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 import { constants as C, closeSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
@@ -85,14 +85,36 @@ export function decode(bytes, password) {
   } finally { root.fill(0); }
 }
 
+// Apple Silicon preview is local-only. Query the volume containing the actual
+// path, including APFS firmlinks. Never accept a network or noowners mount.
+export const macPreview = process.platform === 'darwin' && process.arch === 'arm64' &&
+  process.env.FUNDLIX_PASS_MACOS_PREVIEW === '1' && /^24\./.test(process.versions.node) &&
+  Number(process.versions.node.split('.')[1]) >= 24;
+export function localAPFS(path) {
+  if (!macPreview) return false;
+  const run = (bin, args) => {
+    const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 3000, env: { LC_ALL: 'C' } });
+    return r.status === 0 ? r.stdout : '';
+  };
+  const device = run('/bin/df', ['-P', realpathSync(path)]).split('\n')[1]?.split(/\s+/)[0];
+  if (!/^\/dev\/disk\d+(s\d+)+$/.test(device)) return false;
+  return run('/sbin/mount', []).split('\n').some(row => {
+    if (!row.startsWith(device + ' on ')) return false;
+    const flags = row.match(/\(([^()]*)\)$/)?.[1].split(', ') || [];
+    return flags[0] === 'apfs' && flags.includes('local') &&
+      !flags.some(f => ['noowners', 'read-only'].includes(f));
+  });
+}
 export function privateDir() {
   const home = homedir();
-  check(process.platform === 'linux' && home.startsWith('/') && realpathSync(home) === home);
+  check(home.startsWith('/') && realpathSync(home) === home);
+  check(process.platform === 'linux' || localAPFS(home));
   const dir = join(home, '.fundlix-private');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const s = lstatSync(dir);
   check(s.isDirectory() && s.uid === process.getuid() && (s.mode & 0o777) === 0o700,
     msg('私人库目录须由当前用户持有，权限为 0700，且不能使用符号链接。', 'Vault directory must be owned by this user, mode 0700, and not a symlink.'));
+  if (macPreview) check(localAPFS(dir));
   return dir;
 }
 function fileInfo(fd) {
@@ -112,7 +134,30 @@ export function readBytes(file = join(privateDir(), 'vault')) {
 // Single writer, full re-seal and atomic replacement. Only ciphertext reaches disk.
 function withLock(fn, name, flags) {
   const dir = privateDir();
-  const fd = openSync(join(dir, name), C.O_CREAT | C.O_RDWR | C.O_NOFOLLOW | C.O_NONBLOCK, 0o600);
+  const path = join(dir, name);
+  const mode = C.O_CREAT | C.O_RDWR | C.O_NOFOLLOW | C.O_NONBLOCK;
+  if (macPreview) {
+    check(name === 'lock'); // No grant backend on Darwin.
+    // Darwin fcntl.h O_SHLOCK and O_EXLOCK acquire a lock as part of open(2).
+    // Reject platforms where a second independent exclusive open can succeed.
+    const exclusive = 0x20, shared = 0x10;
+    let fd;
+    try {
+      fd = openSync(path, mode | (flags.includes('-s') ? shared : exclusive), 0o600);
+      fileInfo(fd);
+      let blocked = false;
+      try { closeSync(openSync(path, mode | exclusive, 0o600)); }
+      catch (err) { if (err.code !== 'EAGAIN') throw err; blocked = true; }
+      check(blocked);
+      syncDir(dir);
+    } catch (err) {
+      if (fd !== undefined) closeSync(fd);
+      if (err.code === 'EAGAIN') throw new Guidance(msg('私人库正忙。', 'Vault busy.'));
+      throw err;
+    }
+    try { return fn(); } finally { closeSync(fd); }
+  }
+  const fd = openSync(path, mode, 0o600);
   try {
     fileInfo(fd);
     const result = spawnSync('/usr/bin/flock', [...flags, '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] });
@@ -133,6 +178,7 @@ function syncDir(dir) {
 }
 export function backupNew(path, bytes) {
   const dir = dirname(path);
+  if (macPreview) check(localAPFS(dir));
   const temp = join(dir, '.fundlix-' + token() + '.tmp');
   try {
     writeNew(temp, bytes);
