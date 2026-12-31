@@ -103,9 +103,9 @@ export function registerPrivate(ctx) {
     input: { hint: 'request | select | status | clear' },
     handler({ agent: { session }, rawInput }) {
       const action = rawInput.trim() || 'status';
+      if (process.platform !== 'linux') return error('私人记忆分享仅支持 Linux；macOS 本机库不会向 DSH 分享。');
       try {
         if (action === 'request') {
-          if (process.platform !== 'linux') return error('私人记忆分享仅支持 Linux。请在 Linux 本机运行 fundlix-dsh-memory doctor。');
           stop(session);
           const code = request();
           sessions.set(session, { code, active: false });

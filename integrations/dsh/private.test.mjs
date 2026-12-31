@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, chmodSync, statSync, symlinkSync, renameSync } from 'node:fs';
+import { mkdtempSync, rmSync, chmodSync, statSync, symlinkSync, renameSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encode, decode, commit, transaction, token, readBytes, grantFor, selected, privateDir } from './vault.mjs';
-import { approve, registerPrivate, lock, revoke } from './private-session.mjs';
+import { approve, registerPrivate, lock, revoke, request } from './private-session.mjs';
 
 const pass = Buffer.from('fixture-password-only');
 const id = token(), other = token();
@@ -145,4 +145,28 @@ test('lock never creates a new ring, and clears only this plugin in the current 
     execFileSync('/usr/bin/keyctl', ['session', '-', process.execPath, '--input-type=module', '-e', script, outer],
       { cwd: import.meta.dirname, env: { ...process.env, PATH: '/nonexistent' }, timeout: 25000 });
     assert.equal(revoke(outer), true);
+  });
+
+test('non-Linux DSH private context and session commands fail closed', { skip: process.platform === 'linux' }, () => {
+  let cmd, provider;
+  registerPrivate({ commands: { register: row => { cmd = row; } },
+    systemPrompt: { context: row => { provider = row; } } });
+  const session = {};
+  for (const action of ['help', 'request', 'status', 'select', 'clear']) {
+    const result = cmd.handler({ agent: { session }, rawInput: action });
+    assert.equal(result.kind, 'error');
+    assert.match(result.text, /仅支持 Linux/);
+    assert.equal(provider.text({ session }), '');
+  }
+});
+
+test('direct non-Linux private-session APIs reject without creating vault or grant lock',
+  { skip: process.platform === 'linux' }, t => {
+    const root = mkdtempSync(join(tmpdir(), 'pass-session-refusal-'));
+    const previous = process.env.HOME; process.env.HOME = root;
+    t.after(() => { process.env.HOME = previous; rmSync(root, { recursive: true, force: true }); });
+    for (const call of [request, () => approve('a'.repeat(32), {}), () => revoke('a'.repeat(32)), lock]) {
+      assert.throws(call, /仅支持 Linux/);
+      assert.deepEqual(readdirSync(root), []);
+    }
   });
