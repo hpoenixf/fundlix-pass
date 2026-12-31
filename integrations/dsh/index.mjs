@@ -1,3 +1,4 @@
+import { registerLocal } from './local.mjs';
 import { isAbsolute } from 'node:path';
 import { openPass } from '@fundlix/pass';
 import { syntheticPassOptions } from '@fundlix/pass/synthetic';
@@ -21,6 +22,10 @@ function reader(raw) {
 }
 
 export function apply(ctx) {
+  if (process.env.FUNDLIX_PASS_NOTE !== undefined) {
+    if (process.env.FUNDLIX_PASS_DSH !== undefined) throw Error('Choose one Pass mode.');
+    return registerLocal(ctx, process.env.FUNDLIX_PASS_NOTE);
+  }
   let read;
   try { read = reader(process.env.FUNDLIX_PASS_DSH); } catch { /* disabled */ }
   const reviewed = new WeakMap();

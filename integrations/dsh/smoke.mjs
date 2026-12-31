@@ -6,12 +6,18 @@ export const inject = ['agents', 'tools', 'commands', 'systemPrompt'];
 
 async function verify(ctx) {
   const tool = ctx.tools.get('mcp__pass__read_context');
-  assert.ok(tool);
-  const call = args => tool.execute(args, { signal: AbortSignal.timeout(5000) });
-  const result = JSON.stringify(await call({}));
-  assert.match(result, /paper kites/);
-  assert.doesNotMatch(result, /painted clouds/);
-  await assert.rejects(call({ recordId: 'other' }));
+  const local = process.env.FUNDLIX_PASS_NOTE === 'work';
+  const expectedText = local ? /简体中文/ : /paper kites/;
+  if (local) {
+    assert.equal(tool, undefined);
+  } else {
+    assert.ok(tool);
+    const call = args => tool.execute(args, { signal: AbortSignal.timeout(5000) });
+    const result = JSON.stringify(await call({}));
+    assert.match(result, /paper kites/);
+    assert.doesNotMatch(result, /painted clouds/);
+    await assert.rejects(call({ recordId: 'other' }));
+  }
   const first = await ctx.agents.create();
   try {
     const second = await ctx.agents.create();
@@ -26,13 +32,22 @@ async function verify(ctx) {
         return assembly.contexts.find(row => row.name === 'fundlix-pass:briefing')?.text ?? '';
       };
       await command('select', 'error');
-      assert.match(await command('preview'), /paper kites/);
+      assert.match(await command('preview'), expectedText);
       assert.equal(await brief(first), '');
       await command('select', 'error', second);
       await command('select');
-      assert.match(await brief(first), /paper kites/);
-      assert.doesNotMatch(await brief(first), /painted clouds/);
+      assert.match(await brief(first), expectedText);
+      assert.doesNotMatch(await brief(first), /painted clouds|unselected/);
       assert.equal(await brief(second), '');
+      if (local) {
+        const { execFileSync } = await import('node:child_process');
+        execFileSync(process.env.DSH_NOTE_TEST_BIN, ['replace', 'work'], { input: 'New preference', stdio: 'pipe' });
+        assert.equal(await brief(first), '');
+        await command('select', 'error');
+        assert.match(await command('preview'), /New preference/);
+        await command('select');
+        assert.match(await brief(first), /New preference/);
+      }
       await command('clear');
       await command('select', 'error');
       assert.equal(await brief(first), '');
