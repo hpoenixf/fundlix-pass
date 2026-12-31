@@ -3,7 +3,8 @@ import test from 'node:test';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { approve, channel, lock, revoke } from '../src/private/grants.mjs';
 import { commit, decode, encode, grantFor, token, transaction } from '../src/private/vault.mjs';
@@ -82,6 +83,29 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
     assert.equal(codex(read).decision, 'block');
     assert.match(await oc('read'), /paper kites/);
     assert.doesNotMatch(await oc('read'), /paper kites/);
+    // Competing processes must not both receive the same one-shot record.
+    const race = codeOf(codex('pass request').reason);
+    approve(race, grant);
+    const attempts = await Promise.all(Array.from({ length: 8 }, async () => {
+      const run = promisify(execFile)(process.execPath, [join(out, 'codex/hook.mjs')], { timeout: 15000 });
+      run.child.stdin.end(JSON.stringify(event('pass read ' + race)));
+      return JSON.parse((await run).stdout);
+    }));
+    assert.equal(attempts.filter(r => r.hookSpecificOutput?.additionalContext.includes('paper kites')).length, 1);
+    assert.equal(attempts.filter(r => r.decision === 'block').length, 7);
+
+    const pending = codeOf(await oc('request'));
+    approve(pending, grant);
+    const denied = await tool.pass_read.execute({}, { sessionID: 'same', ask: async () => { throw Error(); } });
+    assert.doesNotMatch(denied, /paper kites/);
+    const wait = Promise.withResolvers();
+    const reading = tool.pass_read.execute({}, { sessionID: 'same', ask: () => wait.promise });
+    const cleared = await oc('clear');
+    wait.resolve();
+    assert.doesNotMatch(await reading, /paper kites/);
+    assert.equal(revoke(pending), false);
+    assert.doesNotMatch(cleared, /unavailable/);
+
     for (const stop of [revoke, lock, code => channel('codex', 'same').clear(code)]) {
       const code = codeOf(codex('pass request').reason);
       approve(code, grant);

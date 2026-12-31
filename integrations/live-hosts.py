@@ -75,6 +75,7 @@ def setup(env):
 
 def check_codex(home, env, provider):
     assert codex
+    Path(env['CODEX_HOME']).mkdir(mode=0o700)
     def run(args):
         return subprocess.run([codex,*args], cwd=home,env=env,timeout=45,stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -94,6 +95,9 @@ def check_codex(home, env, provider):
         if thread:
             args.append(thread)
         result = run([*args,prompt])
+        print('Codex',prompt.split()[1], 'exit', result.returncode, 'provider calls', len(seen))
+        if 'error' in result.stdout.lower():
+            print('Codex event types', re.findall(r'"type":"([a-z_.]+)"', result.stdout)[-12:])
         return result.stdout
     first = turn('pass request')
     thread = re.search(r'"thread_id"\s*:\s*"([^"]+)"',first)
@@ -137,9 +141,10 @@ def opencode(home, env, provider):
             def session():
                 return api('/session', {'title':'test'})['id']
             def tool(sid, name):
+                before = api('/session/'+sid+'/message')
                 api('/session/'+sid+'/message',{'parts':[{'type':'text','text':name}]})
                 history = api('/session/'+sid+'/message')
-                calls = [p for m in history for p in m['parts'] if p['type']=='tool']
+                calls = [p for m in history[len(before):] for p in m['parts'] if p['type']=='tool']
                 assert calls and calls[-1]['tool']==name
                 state = calls[-1]['state']
                 assert state['status']=='completed', state['status']
@@ -155,8 +160,14 @@ def opencode(home, env, provider):
             approve(env, code)
             assert 'No Pass request' in tool(b,'pass_read')
             assert 'Approved' in tool(a,'pass_status')
+            assert 'paper kites' not in json.dumps(seen)
             assert 'paper kites' in tool(a,'pass_read')
+            assert 'paper kites' in json.dumps(seen)
             assert 'No Pass request' in tool(a,'pass_read')
+            code = re.search('share ([a-f0-9]{32})',tool(b,'pass_request'))[1]
+            approve(env, code)
+            assert 'Revoked' in tool(b,'pass_clear')
+            assert 'No Pass request' in tool(b,'pass_read')
             assert 'other fixture' not in json.dumps(seen)
             print('OpenCode real host session isolation, approval, read and replay OK')
         finally:

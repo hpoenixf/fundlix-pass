@@ -25,6 +25,7 @@ if [[ "$1" == consumer ]]; then
 fi
 sudo apt-get update
 sudo apt-get install -y keyutils python3-pexpect xdg-user-dirs
+if [[ "$1" == preview ]]; then bash ../live-hosts.sh; fi
 google-chrome --version
 npm install --ignore-scripts --no-audit --no-fund --no-save @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.25.0 playwright-core@1.66.1
 export PATH="$(dirname "$(command -v node)"):$PWD/node_modules/.bin:/usr/bin:$PATH"
@@ -36,6 +37,5 @@ if [[ "$1" != consumer ]]; then
   keyctl session - env PASS_ISOLATED_KEYRING=1 node --test ../hosts.test.mjs
   keyctl session - env PASS_ISOLATED_KEYRING=1 npm test
 fi
-if [[ "$1" == preview ]]; then bash ../live-hosts.sh; fi
 shift
 keyctl session - bash verify.sh "$@"

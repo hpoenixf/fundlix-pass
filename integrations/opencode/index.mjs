@@ -22,12 +22,15 @@ export default async function Pass() {
   const node = process.env.FUNDLIX_PASS_NODE;
   if (process.env.FUNDLIX_PASS_PRIVATE !== '1' || !node || !isAbsolute(node)) return {};
   const sessions = new Map();
-  const busy = new Set();
+  const busy = new Map();
   function command(action, description) {
     return { description, args: {}, async execute(args, ctx) {
       const session = ctx.sessionID;
-      if (!session || busy.has(session) || Object.keys(args).length) return 'Pass unavailable.';
-      busy.add(session);
+      if (!session || Object.keys(args).length) return 'Pass unavailable.';
+      // A user can clear a grant while a read is waiting on the permission UI.
+      if (busy.has(session) && !(action === 'clear' && busy.get(session).waiting)) return 'Pass unavailable.';
+      const operation = { waiting: false };
+      busy.set(session, operation);
       try {
         const prior = sessions.get(session);
         if (prior && prior.deadline <= Date.now()) sessions.delete(session);
@@ -35,16 +38,23 @@ export default async function Pass() {
         if (action === 'request' && code) return 'Pass already requested. Clear first.';
         if (action !== 'request' && !code) return 'No Pass request in this session.';
         if (action === 'read') {
+          operation.waiting = true;
           await ctx.ask({ permission: 'pass_read', patterns: [session], always: [], metadata: {} });
+          operation.waiting = false;
+          if (busy.get(session) !== operation || ctx.abort?.aborted) return 'Pass cancelled.';
         }
         const result = await invoke(node, { session, action, code }, ctx.abort);
+        if (busy.get(session) !== operation) {
+          if (action === 'request') await invoke(node, { session, action: 'clear', code: result.code });
+          return 'Pass cancelled.';
+        }
         if (action === 'request') sessions.set(session, { code: result.code, deadline: Date.now() + 480000 });
         if (action === 'clear' || action === 'read') sessions.delete(session);
         return result.text;
       } catch {
-        if (action === 'clear') sessions.delete(session);
+        if (action === 'clear' && busy.get(session) === operation) sessions.delete(session);
         return 'Pass unavailable. Check approval and expiry. Use fundlix-pass-memory lock to revoke in the terminal.';
-      } finally { busy.delete(session); }
+      } finally { if (busy.get(session) === operation) busy.delete(session); }
     } };
   }
   return {
@@ -57,6 +67,7 @@ export default async function Pass() {
     async event({ event }) {
       if (event.type === 'session.deleted') {
         const session = event.properties.info.id;
+        busy.delete(session);
         const entry = sessions.get(session);
         sessions.delete(session);
         if (entry) await invoke(node, { session, action: 'clear', code: entry.code }).catch(() => {});
