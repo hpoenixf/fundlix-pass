@@ -6,12 +6,12 @@ import { readFileSync } from 'node:fs';
 import { validate } from './release.mjs';
 
 const archive = process.argv[2];
-const files = ['LICENSE', 'README.md', 'client.js', 'cordis.patch.yml', 'demo.mjs', 'fixture.mjs', 'index.mjs', 'local.mjs', 'note-cli.mjs', 'notes.mjs', 'vault.mjs', 'memory-cli.mjs', 'private-session.mjs', 'package.json'];
+import { files, content } from './package-files.mjs';
 const list = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
 assert.deepEqual(list.sort(), files.map(file => 'package/' + file).sort());
 for (const file of files) {
   const bytes = execFileSync('tar', ['-xOzf', archive, 'package/' + file]);
-  assert.ok(bytes.equals(readFileSync(file)), 'Unexpected bytes in ' + file);
+  assert.ok(bytes.equals(content(file)), 'Unexpected bytes in ' + file);
 }
 const pkg = JSON.parse(readFileSync('package.json'));
 validate(pkg, 'dsh-v' + pkg.version);

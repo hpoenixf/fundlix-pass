@@ -78,6 +78,7 @@ test('session ring: approval, isolation, replay, revocation and global lock',
       assert.equal(brief(), '');
       const grant = grantFor(bytes, keys, id);
       approve(code, grant);
+      assert.equal(run('status').kind, 'success');
       assert.throws(() => approve(code, grant));
       assert.equal(brief(), '');
       assert.equal(run('select', {}).kind, 'error');
@@ -146,3 +147,8 @@ test('lock never creates a new ring, and clears only this plugin in the current 
       { cwd: import.meta.dirname, env: { ...process.env, PATH: '/nonexistent' }, timeout: 25000 });
     assert.equal(revoke(outer), true);
   });
+
+test('private v1 envelope refuses unsigned extra fields', () => {
+  const extended = Buffer.from(JSON.stringify({ ...JSON.parse(bytes), extra: true }));
+  assert.throws(() => decode(extended, pass));
+});

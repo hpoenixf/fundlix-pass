@@ -43,14 +43,16 @@ async function verify(browser, url) {
   await panel.waitFor({ state: 'detached' });
   await command('status', /^Off/);
   await command('select', /先执行/);
-  const request = await command('request', /fundlix-dsh-memory share ID [a-f0-9]{32}/);
-  const code = request.match(/share ID ([a-f0-9]{32})/)[1];
+  const request = await command('request', /fundlix-dsh-memory share [a-f0-9]{32}/);
+  const code = request.match(/share ([a-f0-9]{32})/)[1];
   const terminal = action => {
     stage = 'terminal ' + action;
     execFileSync('python3', [join(import.meta.dirname, 'private-terminal.py'), action, code],
       { stdio: 'pipe', timeout: 45000 });
   };
+  await command('status', /等待终端批准/);
   terminal('share');
+  await command('status', /终端已批准/);
   await command('select', /此会话已授权一条记忆/);
   terminal('revoke');
   await command('status', /授权未就绪/);

@@ -2,6 +2,7 @@
 # Run from integrations/dsh with dsh 0.4.0-rc.2 on PATH.
 set -euo pipefail
 umask 077
+export FUNDLIX_PASS_LANG=zh
 root=$(mktemp -d)
 demo=
 export DSH_HOME="$root/home"
@@ -20,7 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 if [[ $# == 0 ]]; then
-  archive="$root/$(npm pack --silent --ignore-scripts --pack-destination "$root")"
+  archive="$root/$(node pack.mjs "$root")"
   if [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
     node release.mjs preview "$archive"
   fi
@@ -67,6 +68,7 @@ upgrade() {
 upgrade alpha 0.1.0-alpha.6 ac955f614da756716be12456821c7117d6ca50faac4f0dadb488b774acfe50c3
 upgrade stable 1.0.0 f12faf510541d120dadd2324b5ae3f4ffba2edd1096e0f01e94a6b332dc21a09
 upgrade patch 1.0.1 aff1e939d0e4ebb6a6d84cc21a4ffe138e9354f8374651ef67eb6411c81fbfd1
+upgrade previous 1.0.2 49b941f101f2151c644a25a65ce308dab1f83a739928223be223775dfc3fb5cd
 mkdir "$root/test-private"
 HOME="$root/test-private" python3 private-terminal.py prepare
 echo 'Private TTY lifecycle + rotation + backup restore OK'

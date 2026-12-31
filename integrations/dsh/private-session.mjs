@@ -1,93 +1,7 @@
-import { spawnSync } from 'node:child_process';
-import { check, selected, token, grantTransaction } from './vault.mjs';
-
-const group = 'fundlix-dsh-private-v1-' + process.getuid?.();
-// The plugin and the terminal must use the same system tool, regardless of
-// which project-local executables an npm script or the host adds to PATH.
-export const keyctl = '/usr/bin/keyctl';
-function ctl(args, input) {
-  const result = spawnSync(keyctl, args, {
-    input, timeout: 2000, maxBuffer: 4096, env: { LC_ALL: 'C' }
-  });
-  // Distinguish a missing entry from a failed lookup. Never create a second
-  // ring on a permission failure or report a successful clear of a new ring.
-  if (args[0] === 'search' && result.status === 1) {
-    const reason = result.stderr.toString().trim();
-    if (reason === 'keyctl_search: Required key not available') return undefined;
-    // The kernel may retain a revoked request until garbage collection.
-    // It must not prevent looking up the active grant for the same code.
-    if (args[2] === 'user' && ['keyctl_search: Key has been revoked',
-      'keyctl_search: Key has expired'].includes(reason)) return undefined;
-  }
-  check(result.status === 0);
-  try { return result.stdout.toString().trim(); }
-  finally { result.stdout.fill(0); }
-}
-function ring(create = false) {
-  const found = ctl(['search', '@s', 'keyring', group]);
-  if (found || !create) return found;
-  const id = ctl(['newring', group, '@s']);
-  ctl(['setperm', id, '0x3f000000']);
-  return id;
-}
-function name(code, type) {
-  check(typeof code === 'string' && /^[0-9a-f]{32}$/.test(code));
-  return 'pass-' + type + '-' + code;
-}
-function put(code, type, data, ttl) {
-  const payload = Buffer.from(JSON.stringify({ ...data, until: Date.now() + ttl * 1000 }));
-  try {
-    const id = ctl(['padd', 'user', name(code, type), ring(true)], payload);
-    try {
-      ctl(['timeout', id, String(ttl)]);
-      ctl(['setperm', id, '0x3f000000']);
-    } catch (err) {
-      ctl(['revoke', id]);
-      throw err;
-    }
-  } finally { payload.fill(0); }
-}
-function find(code, type) {
-  const groupId = ring();
-  return groupId && ctl(['search', groupId, 'user', name(code, type)]);
-}
-function get(code, type) {
-  const id = find(code, type);
-  check(id);
-  const data = JSON.parse(ctl(['pipe', id]));
-  check(data.until > Date.now());
-  return data;
-}
-export function request() {
-  return grantTransaction(() => {
-    const code = token();
-    put(code, 'request', { purpose: 'dsh-context' }, 180);
-    return code;
-  });
-}
-export function approve(code, grant) {
-  return grantTransaction(() => {
-    check(get(code, 'request').purpose === 'dsh-context');
-    ctl(['revoke', find(code, 'request')]);
-    put(code, 'grant', grant, 300);
-  });
-}
-export function revoke(code) {
-  return grantTransaction(() => {
-    // Approval consumes the request before writing its grant under the same
-    // lock. Prefer the live grant, and only inspect the request if needed.
-    const id = find(code, 'grant') ?? find(code, 'request');
-    if (!id) return false;
-    ctl(['revoke', id]);
-    return true;
-  });
-}
-export function lock() {
-  return grantTransaction(() => {
-    const id = ring();
-    if (id) ctl(['clear', id]);
-  });
-}
+import { msg } from '../../src/private/locale.mjs';
+import { selected } from './vault.mjs';
+import { get, request, revoke, preflight } from '../../src/private/grants.mjs';
+export { approve, keyctl, lock, request, revoke, preflight } from '../../src/private/grants.mjs';
 
 export function registerPrivate(ctx) {
   const sessions = new WeakMap();
@@ -105,33 +19,42 @@ export function registerPrivate(ctx) {
       const action = rawInput.trim() || 'status';
       try {
         if (action === 'request') {
-          if (process.platform !== 'linux') return error('私人记忆分享仅支持 Linux。请在 Linux 本机运行 fundlix-dsh-memory doctor。');
+          if (process.platform !== 'linux') return error(msg('私人记忆分享仅支持 Linux。请在 Linux 本机运行 fundlix-dsh-memory doctor。', 'Sharing requires Linux. Run fundlix-dsh-memory doctor locally.'));
           stop(session);
           const code = request();
           sessions.set(session, { code, active: false });
-          return ok('请在启动 DSH 的终端中将 ID 换成记录标识，3 分钟内运行以下命令。\n' +
-            'fundlix-dsh-memory share ID ' + code +
-            '\n核对并批准后回到本会话执行 /pass select。不要在聊天中输入口令或正文。');
+          return ok(msg('请在启动 DSH 的终端中选取记录，3 分钟内运行以下命令。\n', 'Run in the DSH terminal within three minutes and choose a record.\n') +
+            'fundlix-dsh-memory share ' + code +
+            msg('\n核对并批准后回到本会话执行 /pass select。不要在聊天中输入口令或正文。', '\nAfter approval run /pass select here. Never enter passphrases or memory text in chat.'));
         }
         if (action === 'clear') {
-          if (!sessions.has(session)) return ok('本会话已停止注入。当前没有待处理的申请或选中的记忆。历史副本仍可能保留。');
+          if (!sessions.has(session)) return ok(msg('本会话已停止注入。当前没有待处理的申请或选中的记忆。历史副本仍可能保留。', 'Stopped future attachment. Nothing pending or selected. Previous copies may remain.'));
           const revoked = stop(session);
-          return ok('本会话已停止注入。' + (revoked ? '已撤销。' : '未确认内核撤销，可在终端执行 lock。') + '历史副本仍可能保留。');
+          return ok(msg('本会话已停止注入。', 'Stopped future attachment. ') + (revoked ? msg('已撤销。', 'Revoked. ') : msg('未确认内核撤销，可在终端执行 lock。', 'Kernel revocation unconfirmed. Run lock in the terminal. ')) + msg('历史副本仍可能保留。', 'Previous copies may remain.'));
         }
-        if (action === 'help') return ok('/pass request → 终端确认 → /pass select → /pass clear');
-        if (!['select', 'status'].includes(action)) return error('未知命令。使用 /pass help 查看分享步骤。');
+        if (action === 'help') return ok(msg('/pass request → 终端确认 → /pass select → /pass clear', '/pass request → terminal approval → /pass select → /pass clear'));
+        if (!['select', 'status'].includes(action)) return error(msg('未知命令。使用 /pass help 查看分享步骤。', 'Unknown command. Use /pass help.'));
         const entry = sessions.get(session);
-        if (!entry) return action === 'status' ? ok('Off · 当前会话没有分享记忆。用 /pass request 开始。') : error('先执行 /pass request');
-        if (!entry.active && action === 'status') return ok('Off · /pass select 需要终端授权。');
+        if (!entry) return action === 'status' ? ok(msg('Off · 当前会话没有分享记忆。用 /pass request 开始。', 'Off · No memory shared. Start with /pass request.')) : error(msg('先执行 /pass request', 'Run /pass request first.'));
+        if (!entry.active && action === 'status') {
+          try {
+            const until = preflight(entry.code);
+            return ok(msg('等待终端批准，剩余约 ', 'Waiting for terminal approval. Time remaining ≈ ') + Math.ceil((until - Date.now()) / 1000) + msg(' 秒。', ' seconds.'));
+          } catch {
+            const pending = get(entry.code, 'grant');
+            selected(pending);
+            return ok(msg('终端已批准，等待 /pass select。剩余约 ', 'Approved. Run /pass select. Time remaining ≈ ') + Math.ceil((pending.until - Date.now()) / 1000) + msg(' 秒。', ' seconds.'));
+          }
+        }
         const grant = get(entry.code, 'grant');
         selected(grant);
         entry.active = true;
-        return ok('此会话已授权一条记忆，截止 ' + new Date(grant.until).toISOString() +
-          '。仅支持可选上下文的预设会附带原文。用 /pass clear 停止分享。');
+        return ok(msg('此会话已授权一条记忆，截止 ', 'One record authorized until ') + new Date(grant.until).toISOString() +
+          msg('。仅支持可选上下文的预设会附带原文。用 /pass clear 停止分享。', '. Only presets with optional context can attach it. Stop with /pass clear.'));
       } catch {
         if (sessions.get(session)?.active) stop(session);
-        if (action === 'request') return error('无法创建请求。请检查 keyutils 和 Linux 会话密钥环，运行 fundlix-dsh-memory doctor。');
-        return error('授权未就绪、已过期或原库已变更。请核对同一密钥环中的终端授权，必要时重新 /pass request。');
+        if (action === 'request') return error(msg('无法创建请求。请检查 keyutils 和 Linux 会话密钥环，运行 fundlix-dsh-memory doctor。', 'Cannot create request. Check keyutils and the Linux session keyring with fundlix-dsh-memory doctor.'));
+        return error(msg('授权未就绪、已过期或原库已变更。请核对同一密钥环中的终端授权，必要时重新 /pass request。', 'Grant missing, expired or vault changed. Check the terminal session or start again with /pass request.'));
       }
     }
   });
