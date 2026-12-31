@@ -16,22 +16,25 @@ async function verify(ctx) {
   try {
     const second = await ctx.agents.create();
     try {
-      const command = async action => {
-        const run = await ctx.commands.execute(first.agent, '/pass ' + action, [], AbortSignal.timeout(5000));
-        assert.equal(run.result.kind, 'success');
+      const command = async (action, expected = 'success', target = first) => {
+        const run = await ctx.commands.execute(target.agent, '/pass ' + action, [], AbortSignal.timeout(5000));
+        assert.equal(run.result.kind, expected);
         return run.result.text;
       };
       const brief = async ({ agent }) => {
         const assembly = await ctx.systemPrompt.assemble({ agent, session: agent.session, modelSelection: { model: 'fixture' } });
         return assembly.contexts.find(row => row.name === 'fundlix-pass:briefing')?.text ?? '';
       };
+      await command('select', 'error');
       assert.match(await command('preview'), /paper kites/);
       assert.equal(await brief(first), '');
+      await command('select', 'error', second);
       await command('select');
       assert.match(await brief(first), /paper kites/);
       assert.doesNotMatch(await brief(first), /painted clouds/);
       assert.equal(await brief(second), '');
       await command('clear');
+      await command('select', 'error');
       assert.equal(await brief(first), '');
     } finally { await second.dispose(); }
   } finally { await first.dispose(); }

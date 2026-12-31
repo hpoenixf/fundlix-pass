@@ -41,13 +41,14 @@ test('preview, select and clear are scoped and read only', t => {
   assert.match(run(' preview').text, /paper kites/);
   assert.equal(run('select ' + other.recordId).kind, 'error');
   assert.equal(brief(), '');
-  run(' select');
+  assert.equal(run(' select').kind, 'success');
   assert.match(brief(), /paper kites/);
   assert.doesNotMatch(brief(), /painted clouds/);
   assert.equal(brief({}), '');
   assert.equal(brief(null), '');
   assert.equal(mount(grant).brief(), '');
   run('clear');
+  assert.equal(run('select').kind, 'error');
   assert.equal(brief(), '');
   assert.deepEqual(pass.verify(), before);
 });
@@ -55,6 +56,7 @@ test('preview, select and clear are scoped and read only', t => {
 test('no fallback after a revision change', t => {
   const { grant, pass, memory } = setup(t);
   const { run, brief } = mount(grant);
+  run('preview');
   run('select');
   assert.match(brief(), /paper kites/);
   pass.update({ operationId: 'update-pass', expectedGeneration: 2, recordId: grant.recordId,
@@ -72,5 +74,28 @@ test('missing, disabled, mismatched and foreign selections fail closed', t => {
     assert.equal(run('select').kind, 'error');
     assert.equal(brief(), '');
     assert.doesNotMatch(run('preview').text, /paper kites|painted clouds|vault/);
+  }
+});
+
+test('review is mandatory, session-local and cancelled on failed revalidation', t => {
+  const { grant } = setup(t);
+  const first = mount(grant);
+  assert.equal(first.run('select').kind, 'error');
+  assert.equal(first.run('preview').kind, 'success');
+  assert.equal(mount(grant).run('select').kind, 'error');
+  first.run('clear');
+  assert.equal(first.run('select').kind, 'error');
+  first.run('preview');
+  assert.equal(first.run('select').kind, 'success');
+  rmSync(grant.vault, { recursive: true });
+  assert.equal(first.brief(), '');
+  assert.equal(first.run('status').kind, 'error');
+});
+
+test('refuse ambiguous scope or incomplete operator grant', t => {
+  const { grant } = setup(t);
+  for (const invalid of [{ ...grant, extra: true }, { ...grant, sha256: null },
+    { ...grant, vault: './vault' }, { ...grant, synthetic: 'true' }]) {
+    assert.equal(mount(invalid).run('preview').kind, 'error');
   }
 });
