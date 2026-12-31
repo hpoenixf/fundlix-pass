@@ -65,6 +65,8 @@ may be newer; see the [installed fixture guide](docs/mcp-stdio.md).
 
 ## Learn more
 
+[Try DeepSeek Harness with two synthetic memories](integrations/dsh/README.md) · local MCP or an unpublished native bundle.
+
 [What's available and what's next](docs/project-status.md) ·
 [Record contract](docs/records-and-sync.md) ·
 [Security limits](docs/security.md) ·

@@ -1,0 +1,51 @@
+// Test-only overlay for a disposable DSH Web profile. Never starts a model turn.
+import assert from 'node:assert/strict';
+
+export const name = 'pass-smoke';
+export const inject = ['agents', 'tools', 'commands', 'systemPrompt'];
+
+async function verify(ctx) {
+  const tool = ctx.tools.get('mcp__pass__read_context');
+  assert.ok(tool);
+  const call = args => tool.execute(args, { signal: AbortSignal.timeout(5000) });
+  const result = JSON.stringify(await call({}));
+  assert.match(result, /paper kites/);
+  assert.doesNotMatch(result, /painted clouds/);
+  await assert.rejects(call({ recordId: 'other' }));
+  const first = await ctx.agents.create();
+  try {
+    const second = await ctx.agents.create();
+    try {
+      const command = async (action, expected = 'success', target = first) => {
+        const run = await ctx.commands.execute(target.agent, '/pass ' + action, [], AbortSignal.timeout(5000));
+        assert.equal(run.result.kind, expected);
+        return run.result.text;
+      };
+      const brief = async ({ agent }) => {
+        const assembly = await ctx.systemPrompt.assemble({ agent, session: agent.session, modelSelection: { model: 'fixture' } });
+        return assembly.contexts.find(row => row.name === 'fundlix-pass:briefing')?.text ?? '';
+      };
+      await command('select', 'error');
+      assert.match(await command('preview'), /paper kites/);
+      assert.equal(await brief(first), '');
+      await command('select', 'error', second);
+      await command('select');
+      assert.match(await brief(first), /paper kites/);
+      assert.doesNotMatch(await brief(first), /painted clouds/);
+      assert.equal(await brief(second), '');
+      await command('clear');
+      await command('select', 'error');
+      assert.equal(await brief(first), '');
+    } finally { await second.dispose(); }
+  } finally { await first.dispose(); }
+}
+
+export function apply(ctx) {
+  ctx.effect(() => {
+    const timer = setTimeout(() => verify(ctx).then(
+      () => console.log('PASS_DSH_SMOKE_OK'),
+      error => console.error('PASS_DSH_SMOKE_FAILED', error)
+    ), 2500);
+    return () => clearTimeout(timer);
+  });
+}

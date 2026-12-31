@@ -1,0 +1,20 @@
+{
+  "name": "@fundlix/dsh-pass",
+  "version": "0.1.0-alpha.1",
+  "description": "Read-only synthetic Pass briefings for DeepSeek Harness",
+  "license": "MIT",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": ["index.mjs", "cordis.patch.yml", "demo.mjs", "fixture.mjs"],
+  "bin": { "fundlix-dsh-demo": "./demo.mjs" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hpoenixf/fundlix-pass.git",
+    "directory": "integrations/dsh"
+  },
+  "publishConfig": { "access": "public", "tag": "next", "registry": "https://registry.npmjs.org/" },
+  "engines": { "node": ">=24.24.0 <25", "dsh": "0.4.0-rc.2" },
+  "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
+  "dependencies": { "@fundlix/pass": "0.1.0-alpha.1" },
+  "scripts": { "test": "node --test test.mjs" }
+}

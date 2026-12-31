@@ -60,6 +60,8 @@ npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1
 
 ## 了解更多
 
+[在 DeepSeek Harness 中试用两条虚构记忆](../integrations/dsh/README.md) · 本地 MCP 或尚未发布的原生插件。
+
 [当前能力与路线图](project-status.md) ·
 [记录与同步协议](records-and-sync.md) ·
 [安全与使用边界](security.md) ·
