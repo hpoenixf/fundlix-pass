@@ -4,7 +4,7 @@ Start with a fictional preference, such as “Prefer TypeScript in code examples
 
 ## Scope and safety
 
- trusted, single-user Linux, Node.js 24.24.0 or later 24.x, npm, `flock` and `systemd-ask-password`. DSH sharing was qualified on DSH Web 0.4.0-rc.2 with `/usr/bin/keyctl` and a usable read/write kernel session keyring. The plugin has not received an independent security audit; use only low-sensitivity text you can recreate. Do not use passwords, secrets, financial records, another person's private information, shared hosts or untrusted plugins.
+Use trusted, single-user Linux, Node.js 24.24.0 or later 24.x, npm, `flock` and `systemd-ask-password`. DSH sharing was qualified on DSH Web 0.4.0-rc.2 with `/usr/bin/keyctl` and a usable read/write kernel session keyring. The plugin has not received an independent security audit; use only low-sensitivity text you can recreate. Do not use passwords, secrets, financial records, another person's private information, shared hosts or untrusted plugins.
 
 Install keyutils on Debian or Ubuntu with `sudo apt-get install keyutils` for sharing. Node 24.24.0 is the tested CI baseline.
 

@@ -8,7 +8,7 @@ import pexpect
 home = Path.home()
 assert home.parent == Path(os.environ['DSH_HOME']).parent
 if sys.argv[1] == 'upgrade':
-    assert sys.argv[2] in ('alpha', 'stable', 'patch') and home.name == 'upgrade-' + sys.argv[2]
+    assert sys.argv[2] in ('alpha', 'stable', 'patch', 'previous') and home.name == 'upgrade-' + sys.argv[2]
 else:
     assert home.name == 'test-private'
 binary = str(home.parent / 'consumer/node_modules/.bin/fundlix-dsh-memory')
