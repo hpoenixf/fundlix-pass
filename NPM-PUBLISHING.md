@@ -86,15 +86,17 @@ preview, other products and the DSH `next` channel are independent.
    已发布且内容相同的 latest 直接进入消费验收。版本倒退、同版不同包或索引矛盾时停止。
 3. Linux 验收通过的 tarball 按 artifact ID 传给 publish。上传前再次比对清单、SHA-256 和
    npm 现状。只执行一次带 provenance 的 publish。若返回结果不明，先匿名轮询核对公开制品。
-4. consumer 独立从 npm 读取 latest、精确版本和公开 tarball，核对 SHA-256 与 SHA-512，
-   再用临时 HOME、隔离内核密钥环和 DSH Web 验收。检查工作流摘要与签名后，在原标签
+4. consumer 核对 npm 完整索引、安装索引、精确版本、公开包 SHA-256 和 SHA-512。
+   另在空目录安装 `@latest`，核对锁文件、注册表签名和 SLSA 来源中的仓库、工作流、标签与提交。
+   用临时 HOME、隔离内核密钥环和 Chrome 验收 DSH Web 空白会话与终端授权。检查摘要后，在原标签
    对应的 GitHub Release 写明版本、安装、升级、已知边界、SHA-256 和 Run。全程只用虚构记录。
 
 ### 恢复 / Recovery
 
 - **consumer 失败**。先查看 `npm view @fundlix/dsh-pass dist-tags --registry=https://registry.npmjs.org/`
   和 `npm view @fundlix/dsh-pass@<版本> dist --registry=https://registry.npmjs.org/`。
-  从独立空目录匿名下载并核对 qualify 给出的 SHA-256。latest、版本接口和 CDN 可相差数分钟。
+  从独立空目录匿名下载并核对 qualify 给出的 SHA-256。完整索引、安装索引、版本接口和 CDN 可相差数分钟。
+  即使 `npm view` 已更新，仍需在空目录运行 `npm pack @fundlix/dsh-pass@<版本> --ignore-scripts --prefer-online` 确认可用。
   公开内容正确后只执行 `gh run rerun <run-id> --job <consumer-job-id>`。该 job 没有发布权限。
 - **publish 中断或结果不明**。先等 registry 同步，核对同一份制品和原 Run。
   如同版同包已是 latest，重跑失败的 publish 会再次查验后跳过上传并继续 consumer。

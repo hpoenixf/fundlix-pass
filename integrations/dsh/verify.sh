@@ -75,9 +75,24 @@ upgrade() {
 }
 upgrade alpha 0.1.0-alpha.6 ac955f614da756716be12456821c7117d6ca50faac4f0dadb488b774acfe50c3
 upgrade stable 1.0.0 f12faf510541d120dadd2324b5ae3f4ffba2edd1096e0f01e94a6b332dc21a09
+upgrade patch 1.0.1 aff1e939d0e4ebb6a6d84cc21a4ffe138e9354f8374651ef67eb6411c81fbfd1
 mkdir "$root/test-private"
 HOME="$root/test-private" python3 private-terminal.py prepare
 echo 'Private TTY lifecycle + rotation + backup restore OK'
+# A plain install, without the host probe. Check the same visible request a
+# user has to copy from the welcome screen, before the first model message.
+mkdir -p "$root/test-private/.config" "$root/test-private/Documents"
+echo 'XDG_DOCUMENTS_DIR="$HOME/Documents"' > "$root/test-private/.config/user-dirs.dirs"
+env -i PATH="$PATH" HOME="$root/test-private" DSH_HOME="$DSH_HOME" LANG=C.UTF-8 FUNDLIX_PASS_PRIVATE=1 \
+  dsh web --host 127.0.0.1 --no-open --port 0 >"$root/browser.log" 2>&1 &
+pid=$!
+for ((i=0; i<60; i++)); do
+  if grep -q 'http://127[.]0[.]0[.]1:' "$root/browser.log"; then break; fi
+  kill -0 "$pid"
+  sleep 1
+done
+HOME="$root/test-private" node browser.mjs "$root/browser.log"
+stop_host
 probe env HOME="$root/test-private" FUNDLIX_PASS_PRIVATE=1 dsh web
 echo 'Private approval + standard/chat/minimal scopes + refresh + clear/revoke/lock/rotate OK'
 dsh plugin --profile web remove @fundlix/dsh-pass

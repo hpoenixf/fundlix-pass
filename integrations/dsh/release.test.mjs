@@ -77,6 +77,19 @@ test('consumer tolerates lagging latest, exact endpoint, transient failure and C
   assert.deepEqual(await download(target, sha, request, ms => sleeps.push(ms)), bytes);
   assert.deepEqual(sleeps, [5000, 10000, 20000, 30000, 60000]);
 });
+test('npm install index can lag independently of npm view, but conflicting bytes stop immediately', async () => {
+  const sleeps = [];
+  const install = fn => (u, opts) => u === url && opts.headers.accept.startsWith('application/vnd.npm.install-v1+json')
+    ? fn()(u, opts) : registry()(u, opts);
+  assert.deepEqual(await download(target, sha, install(() => registry(sleeps.length ? target : '1.9.2')),
+    ms => sleeps.push(ms)), bytes);
+  assert.deepEqual(sleeps, [5000]);
+  const fail = () => assert.fail('must not retry');
+  const bad = { ...row(target), dist: { ...row(target).dist, integrity: 'sha512-' + 'X'.repeat(86) + '==' } };
+  await assert.rejects(download(target, sha, install(() => registry(target, { [target]: bad })), fail), /Install integrity/);
+  await assert.rejects(download(target, sha, install(() => registry('2.0.0')), fail), /newer release/);
+});
+
 test('consumer stops on wrong bytes, integrity or permission and bounds propagation waits', async () => {
   const fail = () => assert.fail('must not retry');
   await assert.rejects(download(target, '0'.repeat(64), registry(), fail), /SHA-256/);

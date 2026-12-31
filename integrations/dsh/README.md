@@ -2,7 +2,7 @@
 
 <a name="私人记忆--linux-本地版-100"></a>
 
-## 私人记忆 · Linux 本地版 1.0.1
+## 私人记忆 · Linux 本地版 1.0.2
 
 在本机记下“代码示例优先用 TypeScript”，下次使用 DeepSeek Harness（DSH）时，可以只把这一条交给当前会话。**只用终端管理加密库时无需 DSH、模型账号或 API Key。** 分享默认关闭，原文须经终端确认。
 
@@ -15,7 +15,7 @@
 | 留下可以公开的简短偏好 | `fundlix-dsh-note` | **明文**文件，独立于私人库 |
 | 看虚构数据示例 | `fundlix-dsh-demo` 或 MCP | 演示密钥公开可推导，限虚构数据 |
 
-[安装和第一次备份](#单独使用加密库) · [升级](#升级) · [接入 DSH](#按会话分享给-dsh) · [排查问题](#排查问题) · [版本记录](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.0.1)
+[安装和第一次备份](#单独使用加密库) · [升级](#升级) · [接入 DSH](#按会话分享给-dsh) · [排查问题](#排查问题) · [版本记录](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.0.2)
 
 ### 单独使用加密库
 
@@ -23,16 +23,16 @@
 
 ```bash
 node --version
-mkdir -p "$HOME/fundlix-dsh-1.0.1"
-cd "$HOME/fundlix-dsh-1.0.1"
-npm pack @fundlix/dsh-pass@1.0.1 --ignore-scripts
-npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.0.1.tgz
+mkdir -p "$HOME/fundlix-dsh-1.0.2"
+cd "$HOME/fundlix-dsh-1.0.2"
+npm pack @fundlix/dsh-pass@1.0.2 --ignore-scripts
+npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.0.2.tgz
 export PATH="$PWD/node_modules/.bin:$PATH"
 fundlix-dsh-memory --version
 fundlix-dsh-memory doctor
 ```
 
-应看到 `1.0.1`，以及 Linux、Node.js、flock 和 systemd-ask-password 四项 `OK`。可用 `sha256sum fundlix-dsh-pass-1.0.1.tgz` 与版本记录核对。保留安装包，之后可把同一份文件交给 DSH。打开新终端时先进入安装目录，再执行上面的 `export PATH`。
+应看到 `1.0.2`，以及 Linux、Node.js、flock 和 systemd-ask-password 四项 `OK`。可用 `sha256sum fundlix-dsh-pass-1.0.2.tgz` 与版本记录核对。保留安装包，之后可把同一份文件交给 DSH。打开新终端时先进入安装目录，再执行上面的 `export PATH`。
 
 `doctor` 不打开库、不询问口令，也不列出密钥。可选的密钥环显示 `unavailable` 时仍能使用加密库。`visible` 仅表示能查看会话环的属性，实际分享还需要写入权限。
 
@@ -78,7 +78,7 @@ fundlix-dsh-memory verify-backup "$PWD/first.backup"
 
 ### 升级
 
-适用于 `1.0.0` 和 `0.1.0-alpha.6`。沿用 `fundlix-private-v1`，不自动迁移明文便签或演示库。
+适用于 `1.0.1`、`1.0.0` 和 `0.1.0-alpha.6`。沿用 `fundlix-private-v1`，不自动迁移明文便签或演示库。
 
 1. 若开启过分享，在原授权终端运行 `fundlix-dsh-memory lock`，停止旧宿主。用旧版 `backup FILE` 另存新备份，保留原库、备份和相应口令。
 2. 同一系统用户按上面的安装步骤换用新目录。运行 `--version`、`doctor` 和 `verify-backup FILE`。接着用 `list`、`show ID` 核对原库，这些读取不会改写库。无需再次初始化。
@@ -94,7 +94,7 @@ fundlix-dsh-memory verify-backup "$PWD/first.backup"
 npm install --prefix "$PWD" --save-exact --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
-dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.0.1.tgz"
+dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.0.2.tgz"
 keyctl session - bash --noprofile --norc
 ```
 
@@ -102,14 +102,17 @@ keyctl session - bash --noprofile --norc
 
 ```bash
 unset FUNDLIX_PASS_NOTE FUNDLIX_PASS_DSH
-FUNDLIX_PASS_PRIVATE=1 dsh web --no-open --port 0 &
+FUNDLIX_PASS_PRIVATE=1 dsh web --host 127.0.0.1 --no-open --port 0 &
 host_pid=$!
 ```
 
-1. 在 DSH Web 使用 **standard** 预设打开新会话，输入 `/pass request`。这里只显示 3 分钟有效的请求码，不显示正文。
-2. 在启动宿主的 Bash 中运行 `fundlix-dsh-memory share ID CODE`。核对终端内的全文和完整请求码。确实允许发往模型时才输入 `SHARE`。此刻开始计时 5 分钟。
-3. 回到原会话执行 `/pass select`，用 `/pass status` 查看截止时间。只有该会话后续组装的可选用户上下文会附带原文。`chat`、`minimal` 预设默认关闭可选上下文。授权状态不能证明模型已收到或采纳内容。
-4. `/pass clear` 停止当前会话继续附带。终端 `fundlix-dsh-memory revoke CODE` 撤销一个请求或授权，`fundlix-dsh-memory lock` 清理当前内核密钥环中本插件的所有请求和授权。其他独立密钥环须分别清理。
+1. 打开终端给出的本机网址，选择**标准模式（standard）**。在空白会话中输入 `/pass help` 并回车，输入框上方应出现 Pass 提示。命令本身无需模型。看不到提示时，先按下表检查安装。
+2. 输入 `/pass request`。提示里会出现 `fundlix-dsh-memory share ID CODE`，其中 CODE 已换成 32 位请求码，3 分钟内有效。复制这行到终端，替换 ID。请求码本身不能解密记录。
+3. 在启动宿主的 Bash 中运行这条命令。核对终端内的全文和完整请求码。确实允许发往模型时才输入 `SHARE`。此刻开始计时 5 分钟。
+4. 回到原会话执行 `/pass select`，用 `/pass status` 查看截止时间。只有该会话后续组装的可选用户上下文会附带原文。`chat`、`minimal` 预设默认关闭可选上下文。授权状态不能证明模型已收到或采纳内容。
+5. `/pass clear` 停止当前会话继续附带。终端 `fundlix-dsh-memory revoke CODE` 撤销一个请求或授权，`fundlix-dsh-memory lock` 清理当前内核密钥环中本插件的所有请求和授权。其他独立密钥环须分别清理。
+
+**“隐藏”只收起提示，不撤销授权。** 申请、选择或清除后，输入框上方只回显这次命令的结果。它不会跟踪终端操作。请用 `/pass status` 重新查看。DSH 会保存命令与结果，请求码也可能留在会话记录和 shell 历史中。切勿把口令、记录正文或终端命令输入聊天框。
 
 **分享即披露。** 原文可能进入服务商、工具、DSH 持久记录及后续消息。撤销只影响未来的上下文组装，无法收回历史、缓存、已组装请求及衍生副本。模型可能忽略指令，也可能把记忆误当作指令。请勿分享需要保密的文字。
 
@@ -129,6 +132,7 @@ exit
 | `EBADENGINE` 或 doctor 返回非零 | 核对 `node --version`，使用 Linux 和 Node.js 24.24.0。检查 `/usr/bin/flock` 和 `/usr/bin/systemd-ask-password` |
 | 交互终端、空输入或超时提示 | 从本机终端直接运行，不要重定向或用管道传入口令。每次输入限时 120 秒 |
 | 库已存在、操作进行中、无法解密 | 先结束其他写入，核对当前账号和库或备份对应的口令。保留原件，避免重复初始化 |
+| 空白会话看不到命令结果 | DSH Web 0.4.0-rc.2 的欢迎页不显示仅含命令的对话。请将 Web 配置中的插件和终端工具一并升级到 1.0.2 或以上，重启宿主、刷新网页，再运行 `/pass help`。无需先发消息给模型 |
 | DSH 无 `/pass` 或提示授权未就绪 | 确认 web 配置和版本，启动时只选一种 Pass 模式。检查 keyutils、同一密钥环和时限，重新申请后再 select |
 | 分享后没有上下文 | 先查 `/pass status`、预设和可选上下文设置。任何改库操作都会让旧授权在下次读取时失效 |
 
@@ -139,7 +143,7 @@ exit
 - 每次改库全量重加密，flock 协调写入，临时密文同步后原子改名。异常中断后先用 `list` 确认结果。无法检测整库回滚或保证物理擦除。
 - 保护目标是降低静态文件泄露和误分享风险。不能隔离同一会话中有权限的进程、管理员、恶意宿主、调试器或键盘记录程序。JS 内存、交换区和崩溃转储无法保证擦除。macOS 和 Windows 暂无原生支持。
 
-[1.0 审查、平台评估和验证依据](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.0.1/docs/dsh-1.0-review.zh-CN.md)
+[1.0 审查、平台评估和验证依据](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.0.2/docs/dsh-1.0-review.zh-CN.md)
 
 ## 独立明文模式：仅供可公开的工作偏好
 
@@ -151,8 +155,8 @@ exit
 在空目录执行。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
 
 ```bash
-npm pack @fundlix/dsh-pass@1.0.1 --ignore-scripts
-archive="$PWD/fundlix-dsh-pass-1.0.1.tgz"
+npm pack @fundlix/dsh-pass@1.0.2 --ignore-scripts
+archive="$PWD/fundlix-dsh-pass-1.0.2.tgz"
 npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
@@ -187,8 +191,8 @@ fundlix-dsh-note remove writing
 请使用空目录和经过验证的 DSH 版本。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
 
 ```bash
-npm pack @fundlix/dsh-pass@1.0.1 --ignore-scripts
-archive="$PWD/fundlix-dsh-pass-1.0.1.tgz"
+npm pack @fundlix/dsh-pass@1.0.2 --ignore-scripts
+archive="$PWD/fundlix-dsh-pass-1.0.2.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
@@ -203,11 +207,11 @@ FUNDLIX_PASS_DSH="$(cat "$demo/selection.json")" dsh web --no-open --port 0
 
 ## 从源码验证两个入口
 
-在 Linux、Node.js 24.24.0 和 Bash 下从仓库根目录开始。单独安装宿主，保持 Pass 核心零第三方运行时依赖。安装 npm 包和 DSH 插件需要网络。测试还需 Python 3、pexpect、keyutils、systemd-ask-password 和 flock，无需模型账号或 API key。仅在新建的隔离密钥环中运行，测试包含清空授权。备份目标需支持硬链接与目录同步。若写备份时进程意外退出，先核对备份，勿删除原库。
+在 Linux、Node.js 24.24.0 和 Bash 下从仓库根目录开始。单独安装宿主，保持 Pass 核心零第三方运行时依赖。安装 npm 包和 DSH 插件需要网络。测试还需 Google Chrome、xdg-user-dirs、Python 3、pexpect、keyutils、systemd-ask-password 和 flock，无需模型账号或 API key。仅在新建的隔离密钥环中运行，测试包含清空授权。备份目标需支持硬链接与目录同步。若写备份时进程意外退出，先核对备份，勿删除原库。
 
 ```bash
 cd integrations/dsh
-npm install --ignore-scripts --package-lock=false --no-audit --no-fund
+npm install --ignore-scripts --package-lock=false --no-audit --no-fund --no-save playwright-core@1.66.1
 host=$(mktemp -d)
 npm install --prefix "$host" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.25.0
 export PATH="$(dirname "$(command -v node)"):$host/node_modules/.bin:/usr/bin:$PATH"
@@ -216,7 +220,7 @@ keyctl session - env PASS_ISOLATED_KEYRING=1 npm test
 keyctl session - bash verify.sh
 ```
 
-看到 `PASS_DSH_SMOKE_OK (including bundle removal)` 即通过。脚本会创建临时 DSH_HOME，安装本地 tarball，启动回环地址的 Web 宿主，调用发现的 MCP 工具并尝试越权传参，在两个新会话里执行命令、检查上下文，再以独立 HOME 重启宿主验证本地偏好、替换失效和隔离，随后从 npm 获取固定摘要的 alpha.6 和 1.0.0，分别验证开库、编辑与从备份恢复。使用合成记录在独立测试终端执行加密库管理、口令轮换、备份恢复、DSH 授权和撤销，最后卸载并检查配置。不会调用模型，也不覆盖个人配置。若超时，可按下文手动启动 P1 对照排查。若需一起测试 MCP，可附加 `--patch "$demo/mcp.yml"` 检查 MCP 启动日志。不要分享包含登录链接的宿主日志。只有测试同时启用两个入口。
+看到 `PASS_DSH_SMOKE_OK (including bundle removal)` 即通过。脚本会创建临时 DSH_HOME，安装本地 tarball，启动回环地址的 Web 宿主，调用发现的 MCP 工具并尝试越权传参，在两个新会话里执行命令、检查上下文，再以独立 HOME 重启宿主验证本地偏好、替换失效和隔离，随后从 npm 获取固定摘要的 alpha.6、1.0.0 和 1.0.1，分别验证开库、编辑与从备份恢复。使用合成记录在独立测试终端执行加密库管理、口令轮换、备份恢复、DSH 授权和撤销。另用 Chrome 在真实 Web 欢迎页申请、由测试终端确认、回到页面选择并验证撤销，检查会话记录无模型轮次，最后卸载并检查配置。不会调用模型，也不覆盖个人配置。若超时，可按下文手动启动 P1 对照排查。若需一起测试 MCP，可附加 `--patch "$demo/mcp.yml"` 检查 MCP 启动日志。不要分享包含登录链接的宿主日志。只有测试同时启用两个入口。
 
 ## 手动试用
 

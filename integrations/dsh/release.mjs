@@ -50,10 +50,10 @@ function record(row, version) {
 }
 
 class Pending extends Error {}
-async function read(url, request) {
+async function read(url, request, accept = '*/*') {
   // No npm config, credentials or redirects. A missing package is never a bootstrap signal.
   const response = await request(url, {
-    redirect: 'error', headers: { 'cache-control': 'no-cache' }, signal: AbortSignal.timeout(15000)
+    redirect: 'error', headers: { 'cache-control': 'no-cache', accept }, signal: AbortSignal.timeout(15000)
   });
   if (response.status === 429 || response.status >= 500) throw new Pending('HTTP ' + response.status);
   return response;
@@ -104,6 +104,17 @@ export async function download(version, expected, request = fetch, sleep = wait)
     try {
       const state = await inspect(version, request);
       if (state.eligible) throw new Pending('Waiting for public latest');
+      // npm install/pack uses a separately cached, abbreviated document. On
+      // 1.0.1 it lagged behind both npm view and the public tarball.
+      const install = await read(metadata, request,
+        'application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*');
+      assert.equal(install.status, 200, 'Cannot check npm install metadata');
+      const index = await install.json();
+      assert.equal(index.name, name);
+      const order = compare(version, index['dist-tags']?.latest);
+      assert.ok(order >= 0, 'Install metadata points at a newer release');
+      if (order || !index.versions?.[version]) throw new Pending('Waiting for npm install metadata');
+      assert.equal(record(index.versions[version], version), state.integrity, 'Install integrity mismatch');
       const response = await read(tarball(version), request);
       if (response.status === 404) throw new Pending('Waiting for the npm CDN');
       assert.equal(response.status, 200, 'Public tarball unavailable');

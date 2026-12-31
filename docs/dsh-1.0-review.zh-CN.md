@@ -30,6 +30,16 @@
 - 原联调省略了 DSH 的 Agent 作用域，并在终端撤销后又执行了全局清理。新[宿主测试](../integrations/dsh/smoke.mjs)传入与 DSH 相同的作用域，逐项检查 standard、chat、minimal 预设及请求前的上下文刷新，分别验证三种停止分享的方式。保留原有 `fundlix-private-v1` 格式，从公开 alpha.6 和 1.0.0 分别创建库和备份做[升级验证](../integrations/dsh/private-terminal.py)。
 - 发布记录以[对应版本](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.0.1)及其 consumer 日志为准。发布授权仍限于原有受保护标签和 npm Trusted Publishing。无需本机 npm 登录。
 
+## 1.0.2 修复新会话取码
+
+[1.0.1 正式验收](https://github.com/hpoenixf/fundlix-pass/actions/runs/52960007131)验证了宿主内的命令和上下文。随后在 Chrome 中发现，DSH Web 0.4.0-rc.2 的欢迎页隐藏了只有斜杠命令的会话记录。命令已执行，使用者却看不到下一步需要的申请码。先发送一条模型消息会引入不必要的披露和费用。
+
+1.0.2 通过 [DSH 的浏览器接口](../integrations/dsh/client.js)在原页面、原会话的输入框上方回显最近一次 `/pass` 结果。它只处理该页面收到的命令回执，按纯文字渲染，不调用模型、不写入剪贴板或浏览器存储。隐藏提示和提示定时消失都不会改变授权。宿主仍会保存命令结果，明文便签预览也会出现在其中。
+
+[浏览器验收](../integrations/dsh/browser.mjs)使用独立测试配置，直接从欢迎页取码，交给 Linux 伪终端核对虚构记录并授权，在网页选择后用终端撤销，再查网页反馈和宿主记录。另由宿主测试检查上下文是否进入指定会话。发布后的证据以[正式版本记录](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.0.2)为准。
+
+这次还观察到 npm 的完整索引与公开 tarball 都已有 1.0.1 时，`npm pack` 仍短暂返回 `ETARGET`。后续 consumer 同时检查安装索引，独立安装 `@latest`，核对签名、来源证明和打包提交。
+
 ## 为什么暂时只支持 Linux
 
 原生支持要求终端与宿主能共享**短期、单条、可撤销**的授权。长期安全存储只解决其中一部分。macOS 上已用候选包和真实 DSH CLI 验证 web 配置下的安装、注册和卸载，doctor 正确提示平台不受支持。下表的 macOS 和 Windows 密钥管理结论来自平台接口文档，未做原生私人库验收。
