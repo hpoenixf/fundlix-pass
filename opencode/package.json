@@ -1,0 +1,9 @@
+{
+  "name": "@fundlix/opencode-pass",
+  "version": "1.0.0",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "main": "./index.mjs",
+  "exports": "./index.mjs"
+}

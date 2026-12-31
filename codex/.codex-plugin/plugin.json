@@ -1,0 +1,6 @@
+{
+  "name": "pass",
+  "version": "1.0.0",
+  "description": "Explicit, terminal-approved Linux memory",
+  "hooks": "./hooks/hooks.json"
+}

@@ -1,75 +1,24 @@
 {
-  "name": "@fundlix/pass",
-  "version": "0.1.0-alpha.2",
-  "private": false,
+  "name": "@fundlix/pass-plugins",
+  "version": "1.0.0",
   "type": "module",
   "license": "MIT",
-  "engines": {
-    "node": ">=24.24.0 <25"
-  },
-  "exports": {
-    ".": "./src/service/pass.mjs",
-    "./conversation-import": "./src/import/conversation.mjs",
-    "./financial-document": "./src/import/financial-document.mjs",
-    "./task-handoff": "./src/import/task-handoff.mjs",
-    "./references": "./src/domain/references.mjs",
-    "./synthetic": "./src/synthetic.mjs",
-    "./private": "./src/private/host.mjs"
-  },
-  "bin": {
-    "fundlix-pass": "./src/cli.mjs",
-    "fundlix-pass-mcp": "./src/mcp/stdio.mjs",
-    "fundlix-pass-memory": "./src/private/cli.mjs",
-    "fundlix-pass-plugins": "./integrations/build-hosts.mjs"
-  },
-  "scripts": {
-    "test": "node --test test/*.test.mjs",
-    "pass": "node src/cli.mjs"
-  },
-  "files": [
-    "src/cli.mjs",
-    "src/core/codec.mjs",
-    "src/domain/records.mjs",
-    "src/domain/references.mjs",
-    "src/import/conversation.mjs",
-    "src/import/financial-document.mjs",
-    "src/import/task-handoff.mjs",
-    "src/mcp/stdio.mjs",
-    "src/security/sealed.mjs",
-    "src/service/pass.mjs",
-    "src/storage/generations.mjs",
-    "src/synthetic.mjs",
-    "docs/records-and-sync.md",
-    "docs/security.md",
-    "docs/conversation-import.md",
-    "docs/financial-document.md",
-    "docs/task-handoff-experiment.md",
-    "docs/mcp-stdio.md",
-    "src/private/cli.mjs",
-    "src/private/grants.mjs",
-    "src/private/locale.mjs",
-    "src/private/terminal.mjs",
-    "src/private/vault.mjs",
-    "src/private/host.mjs",
-    "src/private/manage.mjs",
-    "integrations/build-hosts.mjs",
-    "integrations/codex/hook.mjs",
-    "integrations/opencode/index.mjs",
-    "integrations/opencode/worker.mjs",
-    "docs/private-hosts.md"
-  ],
-  "description": "Experimental Pass toolkit with isolated synthetic fixtures and a Linux private memory CLI.",
+  "description": "Linux single-record memory for Codex CLI and OpenCode",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hpoenixf/fundlix-pass.git"
   },
-  "homepage": "https://fundlix.net/developers/pass/",
-  "bugs": {
-    "url": "https://github.com/hpoenixf/fundlix-pass/issues"
+  "engines": {
+    "node": ">=24.24.0 <25"
   },
-  "publishConfig": {
-    "access": "public",
-    "tag": "next",
-    "registry": "https://registry.npmjs.org/"
-  }
+  "private": true,
+  "bin": {
+    "fundlix-pass-memory": "./src/private/cli.mjs"
+  },
+  "files": [
+    ".agents",
+    "codex",
+    "opencode",
+    "src/private"
+  ]
 }

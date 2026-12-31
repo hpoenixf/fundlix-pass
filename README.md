@@ -1,89 +1,116 @@
-# Fundlix Pass
+# Pass private memory for local coding agents
 
-[Linux private memory · Codex and OpenCode plugins 1.0.0](docs/private-hosts.md)
+Codex CLI 0.180.0 and OpenCode 1.19.6 · Linux x64 · plugins 1.0.0.
+Both adapters and the terminal CLI ship together via GitHub. The npm SDK remains
+a separate preview. This release supports short, low-sensitivity preferences only.
+Start with invented records. Never share credentials, private conversations,
+financial records or identifying information. No independent security audit. Use a trusted single-user Linux
+machine, trusted plugins and trusted projects. A session binding prevents
+accidental cross-session delivery through these adapters. It cannot isolate
+hostile code running under your account with access to the same kernel keyring.
+Model context, transcripts, tools, logs and subagents may retain or copy a
+record after reading. Clearing prevents future reads only.
 
-**Personal data sync and protection for the AI era.**
+## Install and enable
 
-> Your data should follow you, not your AI.
+With Node 24.24.x, keyutils, util-linux and systemd
+password tools installed, use a fresh private directory outside the project.
 
-[简体中文](docs/README.zh-CN.md) · [Website](https://fundlix.net/pass/en/) · [Developer docs](https://fundlix.net/developers/pass/) · [⭐ Star on GitHub](https://github.com/hpoenixf/fundlix-pass) · [Contribute](CONTRIBUTING.md)
-
-Switching AI assistants shouldn't mean introducing yourself from scratch. Pass
-is an independent, local-first tool for portable personal records. The goal:
-organize your memories, investment statements and insurance policies once,
-then choose what another assistant receives.
-
-- **Carry selected memory across assistants.** Try a manual JSON/Markdown
-  handoff instead of sharing an entire history.
-- **Keep records portable.** Explicitly export and import selected fixture
-  records, retaining their source and revision.
-- **Stay independent.** No third-party runtime dependencies, model API,
-  cloud account or Fundlix Agent required.
-
-**Using DeepSeek Harness?** [English first-session quickstart](docs/dsh-first-session.en.md) · [完整中文安装指南](integrations/dsh/README.md)
-for a Linux encrypted text vault. Sharing a single record with DSH Web
-0.4.0-rc.2 requires terminal approval and a session selection. Use only
-low-sensitivity text. Revocation affects future context, and copies may
-remain in history. This separate package has no independent security audit.
-
-> **Default SDK and MCP · experimental alpha · synthetic data only.** Never use real names,
-> private conversations or memories, bills, policies, passwords or keys,
-> even relabeled as fixtures. The CLI/MCP demonstration key is publicly
-> derivable and does not protect personal data. Real key management,
-> authorization, private-file protection and production use are not qualified.
-
-<a name="try-the-synthetic-core--免-key-的合成体验"></a>
-
-## Try it
-
-Qualified environment: Linux local filesystem, Node.js **24.24.0**.
-
-<a name="source-checkout--源码目录"></a>
-
-### Try the source demo
-
-In a fresh source checkout, run:
-
-```sh
-node examples/demo-startup-briefing.mjs
+```bash
+keyctl session - bash --noprofile --norc
+umask 077
+export FUNDLIX_PASS_NODE="$(node -p 'process.execPath')"
+export FUNDLIX_PASS_PRIVATE=1
+export FUNDLIX_PASS_LANG=en
+export PASS_BUILD="$(mktemp -d "$HOME/pass-plugins.XXXXXXXX")"
+npm install --prefix "$PASS_BUILD" --ignore-scripts --save-exact \
+  https://github.com/hpoenixf/fundlix-pass/archive/refs/tags/hosts-v1.0.0.tar.gz
+export PATH="$PASS_BUILD/node_modules/.bin:$PATH"
+export PASS_PLUGINS="$PASS_BUILD/node_modules/@fundlix/pass-plugins"
+fundlix-pass-memory --version  # 1.0.0
+fundlix-pass-memory doctor
 ```
 
-It creates two invented memories, selects one, and prints the same briefing
-in JSON and Markdown. The other memory stays out. No model or signup is needed.
-This is a manual source demo, not a vendor connection, and is not shipped in npm.
+Keep this directory private and outside your workspace. Save PASS_BUILD for the next launch.
+For initial testing use a disposable Linux account. Run `fundlix-pass-memory init` only for a
+new vault, then `fundlix-pass-memory add`. Try “Prefer TypeScript examples”.
+Use two panes started under the same kernel session, e.g. a fresh tmux server
+started after the exports. Type approvals yourself in the shell pane.
+Never let an agent run approval or unlock commands. Before approving compare
+the host, 12-digit session fingerprint, full request code and full text.
+Requests last three minutes. Approval gives at most five minutes for one read
+in Codex or OpenCode. Request codes alone do not authorize reads.
 
-<a name="npm-preview--npm-实验预览"></a>
+## Codex CLI
 
-### Install the published alpha
-
-In a new empty local project:
-
-```sh
-npm init -y
-npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.2
-./node_modules/.bin/fundlix-pass --help
+```bash
+codex plugin marketplace add "$PASS_PLUGINS"
+codex plugin add pass@fundlix
+codex
 ```
 
-For the Linux Codex and OpenCode preview, run `./node_modules/.bin/fundlix-pass-plugins NEW_DIRECTORY`
-and follow the [host setup and limitations](docs/private-hosts.md). Use only invented records.
-The [installed fixture guide](docs/mcp-stdio.md) covers the separate synthetic SDK and MCP.
+Check that the bundled UserPromptSubmit hook is enabled and trusted. Use
+the exact prompt `pass request`. The hook blocks this control turn and displays
+a terminal command. Some clients, including headless Codex 0.180.0, can
+omit the blocked-turn message. In that case take the exact thread ID from
+the `thread.started` event in `codex exec --json` and run
+`fundlix-pass-memory pending-codex THREAD_ID` in the other terminal. This
+looks up only the latest pending request for that thread during its original
+three-minute window. It does not unlock the vault or grant access.
+In the other pane run `fundlix-pass-memory share CODE`
+with the displayed code. Back in the same thread send `pass status CODE`,
+`pass read CODE` or `pass clear CODE`. Only read adds data to the model turn.
+The JSON-wrapped data is added as developer context. Use only trusted
+short fixtures. The adapter refuses output above 1500 UTF-8 bytes including
+framing and consumes that approval. The hook rejects explicit subagent
+markers. A parent session ID alone cannot establish caller identity. Keep delegation disabled. Never assume child agents are isolated from parent context.
+No network MCP server is started. Existing synthetic MCP tools stay separate.
 
-<a name="architecture-and-design-principles--架构与设计原则"></a>
-<a name="roadmap--当前范围与后续"></a>
+## OpenCode 1.19.6
 
-## Learn more
+In a clean profile launch with the built file as the local plugin.
 
-[DSH installation and recovery](integrations/dsh/README.md) · [DSH support and limits (中文)](docs/dsh-1.0-review.zh-CN.md)
+```bash
+OPENCODE_CONFIG_CONTENT="$(node -p 'JSON.stringify({plugin:[require("node:url").pathToFileURL(process.env.PASS_PLUGINS+"/opencode/index.mjs").href]})')" opencode
+```
 
-[What's available and what's next](docs/project-status.md) ·
-[Record contract](docs/records-and-sync.md) ·
-[Security limits](docs/security.md) ·
-[Open issues](https://github.com/hpoenixf/fundlix-pass/issues)
+Use a top-level session. The plugin checks its ID and rejects child sessions
+or unavailable metadata on request and read. Ask for `pass_request`, then run the displayed share command in your own
+terminal. Use `pass_status`, `pass_read` or `pass_clear`. Tool arguments are
+empty. The host provides the session ID. A read requests host permission
+and can send the record to the provider as tool output. If a request expires
+or is cancelled, use pass_clear before requesting again.
 
-<a name="contribution-checks--开发验证"></a>
+## DSH and shutdown
 
-## Contribute
+The [DSH adapter](https://github.com/hpoenixf/fundlix-pass/tree/main/integrations/dsh) uses the same management
+code and vault. Its selected record can be attached repeatedly during the
+grant window. Use /pass clear when finished. Run `fundlix-pass-memory revoke CODE`
+for one request or `fundlix-pass-memory lock` for all current Pass grants in
+this Linux session before exiting. Other kernel sessions are independent.
+Remove the Codex plugin with `codex plugin remove pass@fundlix` and restart
+OpenCode without the temporary configuration. Keep the vault and backups.
 
-[Find your first issue and run the checks](CONTRIBUTING.md).
+## Upgrade and rollback
 
-[MIT license](LICENSE)
+Lock active grants, quit both hosts and keep the old installation. Remove
+the old Codex plugin and marketplace using `codex plugin remove pass@fundlix`
+and `codex plugin marketplace remove fundlix` if registered by this installation.
+Install in a fresh directory and review hook trust again. For rollback, repeat
+with the prior directory. Never delete the vault during an upgrade.
+
+## Host acceptance
+
+From the [source repository](https://github.com/hpoenixf/fundlix-pass),
+build a new directory with `node integrations/host-release.mjs NEW_DIRECTORY`.
+The distribution contains the installed runtime only.
+
+In the source checkout run `bash integrations/live-hosts.sh` on a disposable Linux x64 runner with
+Node 24.24, keyutils, python3-pexpect, systemd password tools and npm.
+It installs pinned CLI versions into a temporary directory and starts a
+fresh kernel session for each. Only the synthetic fixture and a loopback
+provider are used. OpenCode allows the test tools in this temporary profile.
+Codex uses its one-invocation hook automation option on the freshly built
+plugin in an empty home. This does not exercise interactive hook review or
+persist trust. Never run this harness on an unreviewed checkout. Host-side
+retention of a previously read record is outside the scope of replay checks.

@@ -1,6 +1,0 @@
-node_modules/
-test-output/
-*.tgz
-.env*
-vault/
-demo-pass*/
