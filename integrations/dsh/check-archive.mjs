@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const archive = process.argv[2];
-const files = ['LICENSE', 'README.md', 'cordis.patch.yml', 'demo.mjs', 'fixture.mjs', 'index.mjs', 'local.mjs', 'note-cli.mjs', 'notes.mjs', 'package.json'];
+const files = ['LICENSE', 'README.md', 'cordis.patch.yml', 'demo.mjs', 'fixture.mjs', 'index.mjs', 'local.mjs', 'note-cli.mjs', 'notes.mjs', 'vault.mjs', 'memory-cli.mjs', 'private-session.mjs', 'package.json'];
 const list = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
 assert.deepEqual(list.sort(), files.map(file => 'package/' + file).sort());
 for (const file of files) {

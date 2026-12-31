@@ -6,9 +6,10 @@ export const inject = ['agents', 'tools', 'commands', 'systemPrompt'];
 
 async function verify(ctx) {
   const tool = ctx.tools.get('mcp__pass__read_context');
+  const privateMode = process.env.FUNDLIX_PASS_PRIVATE === '1';
   const local = process.env.FUNDLIX_PASS_NOTE === 'work';
   const expectedText = local ? /简体中文/ : /paper kites/;
-  if (local) {
+  if (local || privateMode) {
     assert.equal(tool, undefined);
   } else {
     assert.ok(tool);
@@ -32,6 +33,23 @@ async function verify(ctx) {
         return assembly.contexts.find(row => row.name === 'fundlix-pass:briefing')?.text ?? '';
       };
       await command('select', 'error');
+      if (privateMode) {
+        const { execFileSync } = await import('node:child_process');
+        const code = (await command('request')).match(/[a-f0-9]{32}/)[0];
+        const terminal = action => execFileSync('python3',
+          [import.meta.dirname + '/private-terminal.py', action, code], { stdio: 'pipe' });
+        await command('select', 'error');
+        terminal('share');
+        assert.equal(await brief(first), '');
+        await command('select', 'error', second);
+        assert.doesNotMatch(await command('select'), /纸鸢/);
+        assert.match(await brief(first), /纸鸢/);
+        assert.doesNotMatch(await brief(first), /never-share-this-fixture/);
+        assert.equal(await brief(second), '');
+        terminal('revoke');
+        assert.equal(await brief(first), '');
+        return;
+      }
       assert.match(await command('preview'), expectedText);
       assert.equal(await brief(first), '');
       await command('select', 'error', second);

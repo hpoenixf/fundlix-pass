@@ -65,7 +65,7 @@ may be newer; see the [installed fixture guide](docs/mcp-stdio.md).
 
 ## Learn more
 
-[DSH Web plugin](integrations/dsh/README.md) · separate plaintext, non-confidential preferences or synthetic demos. The core vault and MCP remain synthetic only.
+[DSH Web plugin](integrations/dsh/README.md) · separate Linux encrypted memory CLI and time-limited sharing, plaintext preferences or synthetic demos. The core vault and MCP remain synthetic only.
 
 [What's available and what's next](docs/project-status.md) ·
 [Record contract](docs/records-and-sync.md) ·
