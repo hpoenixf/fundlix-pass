@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { accessSync, constants, statSync, lstatSync } from 'node:fs';
 import { check, commit, decode, encode, ensureNewVault, grantFor, Guidance, readBytes, token,
   transaction, readTransaction, validateText, backupNew } from './vault.mjs';
-import { preflight, approve, keyctl, lock, revoke } from './grants.mjs';
+import { pendingCodex, preflight, approve, keyctl, lock, revoke } from './grants.mjs';
 
 export function run(command, version) {
   const [action, argument, last] = process.argv.slice(2);
@@ -44,6 +44,7 @@ export function run(command, version) {
     msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
     msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
     msg('会话分享   share [ID] CODE | revoke CODE | lock（仅当前内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current kernel session only)'),
+    msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID'),
     msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
     msg('示例   fundlix-pass-memory doctor', 'Example   fundlix-pass-memory doctor')
   ].join('\n');
@@ -191,7 +192,7 @@ export function run(command, version) {
     if (process.argv.length === 3 && ['--version', '-v'].includes(action)) return console.log(version);
     if (action === 'doctor' && process.argv.length === 3) return doctor();
     const nargs = { init: 0, list: 0, search: 0, add: 0, show: 1, replace: 1, remove: 1, rotate: 0,
-      'verify-backup': 1, backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };
+      'pending-codex': 1, 'verify-backup': 1, backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };
     check(Object.hasOwn(nargs, action) && (interactive || process.argv.length === 3 + nargs[action]),
       msg('命令或参数有误。运行 fundlix-pass-memory --help 查看用法。', 'Invalid arguments. Run fundlix-pass-memory --help.'));
     const valid = value => /^[a-f0-9]{32}$/.test(value);
@@ -200,7 +201,14 @@ export function run(command, version) {
     if (action === 'share' || action === 'revoke') check(valid(action === 'share' ? code : id), msg('请核对 /pass request 给出的完整请求码。', 'Check the full request code from /pass request.'));
     check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY, terminal);
     check(process.platform === 'linux', msg('仅支持 Linux。请运行 fundlix-pass-memory doctor。', 'Linux only. Run fundlix-pass-memory doctor.'));
-    if (action === 'verify-backup') withBackup(records => console.log(msg('备份可解密，记录数 ', 'Backup readable. Record count ') + records.size));
+    if (action === 'pending-codex') {
+      try {
+        const pending = pendingCodex(id);
+        console.log('codex', pending.fingerprint);
+        console.log(command, 'share', pending.code);
+      } catch { throw new Guidance(msg('本线程没有可核验的待批请求。', 'No verified pending request for this thread.')); }
+    }
+    else if (action === 'verify-backup') withBackup(records => console.log(msg('备份可解密，记录数 ', 'Backup readable. Record count ') + records.size));
     else if (action === 'lock') lock();
     else if (action === 'revoke') check(revoke(id), msg('未找到可撤销的请求或授权，可能已过期。', 'No pending request or grant found. It may have expired. ') + ringHelp);
     else {

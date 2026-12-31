@@ -96,19 +96,14 @@ def check_codex(home, env, provider):
             args.append(thread)
         result = run([*args,prompt])
         print('Codex',prompt.split()[1], 'exit', result.returncode, 'provider calls', len(seen))
-        if result.returncode:
-            print(re.sub('[a-f0-9-]{24,}', '[id]', result.stdout[-600:]))
-        if 'error' in result.stdout.lower():
-            print('Codex event types', re.findall(r'"type":"([a-z_.]+)"', result.stdout)[-12:])
+        assert result.returncode == 0
         return result.stdout
     first = turn('pass request')
-    thread = re.search(r'"thread_id"\s*:\s*"([^"]+)"',first)
-    code = re.search('share ([0-9a-f]{32})',first)
-    if not thread or not code:
-        print('Codex control diagnostics',re.sub('[a-f0-9-]{24,}', '[id]',first[-1000:]))
-    if not code:
-        print('Non-JSON visibility', 'share ' in run(['exec','--dangerously-bypass-hook-trust','--skip-git-repo-check','pass request']).stdout)
-    assert thread and code and not seen
+    thread = re.search(r'"thread_id"\s*:\s*"([^"]+)"', first)
+    assert thread and not seen
+    receipt = tty(env, ['pending-codex', thread[1]], [])
+    code = re.search('share ([0-9a-f]{32})', receipt)
+    assert code and 'paper kites' not in receipt
     approve(env, code[1])
     read = 'pass read ' + code[1]
     turn(read)

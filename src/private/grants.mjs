@@ -73,6 +73,12 @@ export function request(host, session) {
   return grantTransaction(() => {
     const code = token();
     put(code, 'request', target, 180);
+    // Some headless clients omit blocked-turn receipts. Keep the latest
+    // locator only in the session keyring, never the thread ID or record.
+    if (host === 'codex') {
+      try { put(target.binding.slice(0, 32), 'receipt', { code }, 180); }
+      catch (error) { retire(find(code, 'request')); throw error; }
+    }
     return code;
   });
 }
@@ -80,6 +86,14 @@ export function preflight(code) {
   const { host, binding, until } = get(code, 'request');
   check(hosts.includes(host) && /^[a-f0-9]{64}$/.test(binding));
   return { host, binding, until };
+}
+export function pendingCodex(session) {
+  const target = scope('codex', session);
+  return grantTransaction(() => {
+    const { code } = get(target.binding.slice(0, 32), 'receipt');
+    match(preflight(code), target);
+    return { code, fingerprint: target.binding.slice(0, 12) };
+  });
 }
 export function approve(code, grant) {
   return grantTransaction(() => {
