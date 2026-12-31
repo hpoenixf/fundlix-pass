@@ -1,9 +1,9 @@
 // Linux single-owner vault. DSH receives one record key, never the index key.
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
-import { constants as C, closeSync, fstatSync, fsyncSync, lstatSync, mkdirSync,
+import { constants as C, closeSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
   openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 export function check(ok) {
@@ -103,14 +103,37 @@ export function readBytes(file = join(privateDir(), 'vault')) {
 }
 
 // Single writer, full re-seal and atomic replacement. Only ciphertext reaches disk.
-export function transaction(fn) {
+function withLock(fn, name, flags) {
   const dir = privateDir();
-  const fd = openSync(join(dir, 'lock'), C.O_CREAT | C.O_RDWR | C.O_NOFOLLOW | C.O_NONBLOCK, 0o600);
+  const fd = openSync(join(dir, name), C.O_CREAT | C.O_RDWR | C.O_NOFOLLOW | C.O_NONBLOCK, 0o600);
   try {
     fileInfo(fd);
-    check(spawnSync('/usr/bin/flock', ['-n', '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] }).status === 0);
+    check(spawnSync('/usr/bin/flock', [...flags, '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] }).status === 0);
     return fn();
   } finally { closeSync(fd); }
+}
+export const transaction = fn => withLock(fn, 'lock', ['-n']);
+// No terminal prompts inside this short critical section. Serialize approval
+// with revoke/lock, including the interval between consuming a request and publishing a grant.
+export const grantTransaction = fn => withLock(fn, 'grants.lock', ['-w', '2']);
+
+function syncDir(dir) {
+  const fd = openSync(dir, C.O_DIRECTORY | C.O_RDONLY);
+  try { fsyncSync(fd); } finally { closeSync(fd); }
+}
+export function backupNew(path, bytes) {
+  const dir = dirname(path);
+  const temp = join(dir, '.fundlix-' + token() + '.tmp');
+  try {
+    writeNew(temp, bytes);
+    check(readBytes(temp).equals(bytes));
+    // Publish complete files only. link fails if another backup already exists.
+    linkSync(temp, path);
+  } finally {
+    if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp);
+  }
+  syncDir(dir);
+  check(readBytes(path).equals(bytes));
 }
 export function commit(bytes, create) {
   const dir = privateDir(), target = join(dir, 'vault');
@@ -120,8 +143,7 @@ export function commit(bytes, create) {
   try {
     writeNew(temp, bytes);
     renameSync(temp, target);
-    const fd = openSync(dir, C.O_DIRECTORY | C.O_RDONLY);
-    try { fsyncSync(fd); } finally { closeSync(fd); }
+    syncDir(dir);
     check(readBytes().equals(bytes));
   } finally {
     if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp);

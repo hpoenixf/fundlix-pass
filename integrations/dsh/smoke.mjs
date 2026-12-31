@@ -35,10 +35,14 @@ async function verify(ctx) {
       await command('select', 'error');
       if (privateMode) {
         const { execFileSync } = await import('node:child_process');
-        const code = (await command('request')).match(/[a-f0-9]{32}/)[0];
+        let code = (await command('request')).match(/[a-f0-9]{32}/)[0];
         const terminal = action => execFileSync('python3',
           [import.meta.dirname + '/private-terminal.py', action, code], { stdio: 'pipe' });
         await command('select', 'error');
+        terminal('cancel-pending');
+        await command('select', 'error');
+        assert.equal(await brief(first), '');
+        code = (await command('request')).match(/[a-f0-9]{32}/)[0];
         terminal('share');
         assert.equal(await brief(first), '');
         await command('select', 'error', second);

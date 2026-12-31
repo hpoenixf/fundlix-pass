@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { check, selected, token } from './vault.mjs';
+import { check, selected, token, grantTransaction } from './vault.mjs';
 
 const group = 'fundlix-dsh-private-v1-' + process.getuid?.();
 function ctl(args, input) {
@@ -42,24 +42,32 @@ function get(code, type) {
   return data;
 }
 export function request() {
-  const code = token();
-  put(code, 'request', { purpose: 'dsh-context' }, 180);
-  return code;
+  return grantTransaction(() => {
+    const code = token();
+    put(code, 'request', { purpose: 'dsh-context' }, 180);
+    return code;
+  });
 }
 export function approve(code, grant) {
-  check(get(code, 'request').purpose === 'dsh-context');
-  ctl(['revoke', find(code, 'request')]);
-  put(code, 'grant', grant, 300);
+  return grantTransaction(() => {
+    check(get(code, 'request').purpose === 'dsh-context');
+    ctl(['revoke', find(code, 'request')]);
+    put(code, 'grant', grant, 300);
+  });
 }
 export function revoke(code) {
-  let removed = false;
-  for (const type of ['request', 'grant']) {
-    try { ctl(['revoke', find(code, type)]); removed = true; } catch { /* absent or expired */ }
-  }
-  return removed;
+  return grantTransaction(() => {
+    let removed = false;
+    for (const type of ['request', 'grant']) {
+      try { ctl(['revoke', find(code, type)]); removed = true; } catch { /* absent or expired */ }
+    }
+    return removed;
+  });
 }
 export function lock() {
-  ctl(['clear', ring(true)]);
+  return grantTransaction(() => {
+    ctl(['clear', ring(true)]);
+  });
 }
 
 export function registerPrivate(ctx) {
@@ -69,7 +77,7 @@ export function registerPrivate(ctx) {
   function stop(session) {
     const entry = sessions.get(session);
     sessions.delete(session);
-    return entry && revoke(entry.code);
+    try { return entry && revoke(entry.code); } catch { return false; }
   }
   ctx.commands.register({
     name: 'pass', description: 'Private memory · approve one record in your local terminal',

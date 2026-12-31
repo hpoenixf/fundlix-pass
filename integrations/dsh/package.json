@@ -1,6 +1,6 @@
 {
   "name": "@fundlix/dsh-pass",
-  "version": "0.1.0-alpha.3",
+  "version": "0.1.0-alpha.4",
   "description": "Encrypted local memories with per-session consent for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
@@ -16,5 +16,5 @@
   "engines": { "node": ">=24.24.0 <25", "dsh": "0.4.0-rc.2" },
   "dsh": { "bundle": { "patch": "./cordis.patch.yml" } },
   "dependencies": { "@fundlix/pass": "0.1.0-alpha.1" },
-  "scripts": { "test": "node --test test.mjs local.test.mjs private.test.mjs" }
+  "scripts": { "test": "node --test test.mjs local.test.mjs private.test.mjs durability.test.mjs" }
 }

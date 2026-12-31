@@ -15,7 +15,7 @@ backup = 'separate-backup-password'
 note = '测试用记忆：喜欢纸鸢。'
 
 def run(args, inputs, ok=True):
-    child = pexpect.spawn(binary, args, timeout=18, encoding='utf8')
+    child = pexpect.spawn(binary, args, timeout=32, encoding='utf8')
     log = ''
     for value in inputs:
         child.expect(':')
@@ -40,22 +40,61 @@ if sys.argv[1] == 'prepare':
     assert rid in run(['search'], [password, '纸鸢'])
     run(['list'], [other], False)
     run(['backup', str(home / 'copy')], [password, backup, backup])
+    copy = home / 'copy'
+    original = copy.read_bytes()
+    run(['backup', str(copy)], [password, backup, backup], False)
+    assert original == copy.read_bytes()
+    before = vault.read_bytes()
+    run(['rotate'], [password, other, password], False)
+    assert before == vault.read_bytes()
+    run(['remove', rid], [password, 'CANCEL'], False)
+    assert before == vault.read_bytes()
     run(['rotate'], [password, other, other])
     run(['list'], [password], False)
     run(['replace', rid], [other, 'changed'])
     assert 'changed' in run(['show', rid], [other])
     run(['remove', rid], [other, 'REMOVE'])
     run(['show', rid], [other], False)
+    before = vault.read_bytes()
+    run(['restore', str(copy)], [backup, password, password], False)
+    assert before == vault.read_bytes()
     vault.rename(home / 'detached')
+    run(['restore', str(copy)], [other], False)
+    assert not vault.exists()
+    copy.write_bytes(original[:len(original)//2])
+    run(['restore', str(copy)], [backup], False)
+    assert not vault.exists()
+    copy.write_bytes(original)
     run(['restore', str(home / 'copy')], [backup, password, password])
     assert note in run(['show', rid], [password])
     (home / 'test-id').write_text(rid)
+elif sys.argv[1] == 'cancel-pending':
+    rid = (home / 'test-id').read_text()
+    child = pexpect.spawn(binary, ['share', rid, sys.argv[2]], timeout=25, encoding='utf8')
+    child.expect('私人库口令')
+    child.expect(':')
+    child.sendline(password)
+    child.expect('输入 SHARE 确认:')
+    run(['lock'], [])
+    child.sendline('SHARE')
+    child.expect(pexpect.EOF)
+    child.close()
+    assert child.exitstatus == 1
 elif sys.argv[1] == 'share':
     rid = (home / 'test-id').read_text()
     args = ['share', rid, sys.argv[2]]
     run(args, [password, 'CANCEL'], False)
     assert note in run(args, [password, 'SHARE'])
 elif sys.argv[1] == 'revoke':
-    run(['revoke', sys.argv[2]], [])
+    # A writer waiting for a password must not block emergency revocation.
+    writer = pexpect.spawn(binary, ['add'], timeout=10, encoding='utf8')
+    try:
+        writer.expect(':')
+        run(['list'], [], False)
+        run(['revoke', sys.argv[2]], [])
+        run(['lock'], [])
+    finally:
+        writer.close(force=True)
+    assert '测试用记忆' in run(['list'], [password])
 else:
     raise ValueError()

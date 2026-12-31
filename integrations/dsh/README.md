@@ -11,7 +11,7 @@
 将本地压缩包放进空目录，在该目录执行。以下命令不需要模型账号。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.3.tgz"
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.4.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 fundlix-dsh-memory init
@@ -30,6 +30,8 @@ fundlix-dsh-memory search
 | `rotate` | 更换库口令并重新加密所有记录 |
 | `backup /path/to/new.backup` | 另设不同的备份口令，拒绝覆盖，写入后比对 |
 | `restore /path/to/new.backup` | 在没有现存库的账号下用备份口令解密，另设库口令并重建 |
+
+备份文件须放在支持硬链接和目录同步的可信本地文件系统。程序先写完密文并同步，再创建目标文件名。若中断时恰好留下两个硬链接，恢复会拒绝多链接文件。请保留原库和原备份，把目标文件复制到新的私有目录成为独立文件，设置权限 0600，在空库环境执行 restore 核验。确认记录完整后再清理临时文件。进程中断测试不代表断电测试。
 
 首次添加后立即备份到自己控制的独立介质，单独保管备份口令。使用另一干净本机账号测试恢复，备份须由该账号持有且权限 0600。恢复不合并现存库。切勿为测试删除原库。旧口令仍可能解开旧备份，遗失两套口令且无其他副本无法找回。
 
@@ -71,7 +73,7 @@ host_pid=$!
 在空目录放入已验证的插件压缩包。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.3.tgz"
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.4.tgz"
 npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
@@ -106,7 +108,7 @@ fundlix-dsh-note remove writing
 在空目录中放入经过核验的本地压缩包，使用与下文相同版本的 dsh。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.3.tgz"
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.4.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 demo=$(./node_modules/.bin/fundlix-dsh-demo)
 export DSH_HOME="$demo/home"
@@ -118,7 +120,7 @@ FUNDLIX_PASS_DSH="$(cat "$demo/selection.json")" dsh web --no-open --port 0
 
 ## 从源码验证两个入口
 
-在 Linux、Node.js 24.24.0 和 Bash 下从仓库根目录开始。单独安装宿主，保持 Pass 核心零第三方运行时依赖。安装 npm 包和 DSH 插件需要网络。测试还需 Python 3、pexpect、keyutils、systemd-ask-password 和 flock，无需模型账号或 API key。仅在新建的隔离密钥环中运行，测试包含清空授权。
+在 Linux、Node.js 24.24.0 和 Bash 下从仓库根目录开始。单独安装宿主，保持 Pass 核心零第三方运行时依赖。安装 npm 包和 DSH 插件需要网络。测试还需 Python 3、pexpect、keyutils、systemd-ask-password 和 flock，无需模型账号或 API key。仅在新建的隔离密钥环中运行，测试包含清空授权。备份目标需支持硬链接与目录同步。若写备份时进程意外退出，先核对备份，勿删除原库。
 
 ```bash
 cd integrations/dsh
