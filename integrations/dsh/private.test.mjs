@@ -85,7 +85,7 @@ test('session ring: approval, isolation, replay, revocation and global lock',
       assert.equal(brief({}), '');
       assert.match(brief(), /paper kites/);
       assert.doesNotMatch(brief(), /clouds/);
-      if (operation === 'clear') run('clear');
+      if (operation === 'clear') assert.match(run('clear').text, /已撤销/);
       if (operation === 'revoke') assert.equal(revoke(code), true);
       if (operation === 'lock') lock();
       assert.equal(brief(), '');

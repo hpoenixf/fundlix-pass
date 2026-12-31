@@ -11,8 +11,14 @@ function ctl(args, input) {
   });
   // Distinguish a missing entry from a failed lookup. Never create a second
   // ring on a permission failure or report a successful clear of a new ring.
-  if (args[0] === 'search' && result.status === 1 &&
-      result.stderr.toString().trim().endsWith('Required key not available')) return undefined;
+  if (args[0] === 'search' && result.status === 1) {
+    const reason = result.stderr.toString().trim();
+    if (reason === 'keyctl_search: Required key not available') return undefined;
+    // The kernel may retain a revoked request until garbage collection.
+    // It must not prevent looking up the active grant for the same code.
+    if (args[2] === 'user' && ['keyctl_search: Key has been revoked',
+      'keyctl_search: Key has expired'].includes(reason)) return undefined;
+  }
   check(result.status === 0);
   try { return result.stdout.toString().trim(); }
   finally { result.stdout.fill(0); }
@@ -68,15 +74,12 @@ export function approve(code, grant) {
 }
 export function revoke(code) {
   return grantTransaction(() => {
-    let removed = false;
-    for (const type of ['request', 'grant']) {
-      const id = find(code, type);
-      if (id) {
-        ctl(['revoke', id]);
-        removed = true;
-      }
-    }
-    return removed;
+    // Approval consumes the request before writing its grant under the same
+    // lock. Prefer the live grant, and only inspect the request if needed.
+    const id = find(code, 'grant') ?? find(code, 'request');
+    if (!id) return false;
+    ctl(['revoke', id]);
+    return true;
   });
 }
 export function lock() {
