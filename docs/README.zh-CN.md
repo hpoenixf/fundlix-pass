@@ -60,7 +60,7 @@ npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1
 
 ## 了解更多
 
-[在 DeepSeek Harness 中使用工作偏好](../integrations/dsh/README.md) · 插件独立支持非敏感明文便签。核心库和 MCP 仍仅限合成数据。
+[Linux 私人记忆和 DeepSeek Harness](../integrations/dsh/README.md) · 独立加密库、限时单条授权与非敏感明文便签。核心库和 MCP 仍仅限合成数据。
 
 [当前能力与路线图](project-status.md) ·
 [记录与同步协议](records-and-sync.md) ·

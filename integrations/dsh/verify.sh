@@ -30,7 +30,7 @@ npm install --prefix "$root/consumer" --ignore-scripts --no-audit --no-fund "$ar
 demo=$(TMPDIR="$root" "$root/consumer/node_modules/.bin/fundlix-dsh-demo")
 node -e 'console.log(JSON.stringify([{insert:[{id:"pass-smoke", name:process.cwd()+"/smoke.mjs"}]}]))' >"$root/smoke.yml"
 dsh plugin --profile web add "$archive"
-unset FUNDLIX_PASS_NOTE FUNDLIX_PASS_DSH
+unset FUNDLIX_PASS_NOTE FUNDLIX_PASS_DSH FUNDLIX_PASS_PRIVATE
 probe() {
   : >"$root/host.log"
   "$@" --patch "$root/smoke.yml" --no-open --port 0 >"$root/host.log" 2>&1 &
@@ -56,6 +56,11 @@ echo 'unselected' | HOME="$root/home-user" "$note" save second
 probe env HOME="$root/home-user" FUNDLIX_PASS_NOTE=work DSH_NOTE_TEST_BIN="$note" dsh web
 HOME="$root/home-user" "$note" remove work
 echo 'Local note + isolated sessions + replacement OK'
+mkdir "$root/test-private"
+HOME="$root/test-private" python3 private-terminal.py prepare
+echo 'Private TTY lifecycle + rotation + backup restore OK'
+probe env HOME="$root/test-private" FUNDLIX_PASS_PRIVATE=1 dsh web
+echo 'Private approval + selected context + terminal revoke OK'
 dsh plugin --profile web remove @fundlix/dsh-pass
 dsh web --dump-config >"$root/after.yml"
 if grep -q '@fundlix/dsh-pass' "$root/after.yml"; then exit 1; fi
