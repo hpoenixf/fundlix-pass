@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { check, commit, decode, encode, grantFor, readBytes, token, transaction,
-  validateText, writeNew } from './vault.mjs';
+  validateText, backupNew } from './vault.mjs';
 import { approve, lock, revoke } from './private-session.mjs';
 
 const [action, id, code] = process.argv.slice(2);
@@ -59,8 +59,7 @@ function manage() {
         check(!next.equals(pass));
         const copy = seal(records, next);
         if (backup) {
-          writeNew(id, copy);
-          check(readBytes(id).equals(copy));
+          backupNew(id, copy);
         } else commit(copy, false);
       });
       return;
@@ -96,7 +95,8 @@ try {
       backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };
     check(Object.hasOwn(nargs, action) && process.argv.length === 3 + nargs[action]);
     check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
-    transaction(manage);
+    if (action === 'lock' || action === 'revoke') manage();
+    else transaction(manage);
     console.error('OK');
   }
 } catch {
