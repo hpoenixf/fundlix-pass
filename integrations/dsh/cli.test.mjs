@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { macLocal, macTools } from './platform.mjs';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)));
 const marker = 'fixture-must-not-be-echoed';
@@ -28,7 +29,10 @@ test('help, version and doctor need neither a TTY nor an existing home profile',
   const doctor = cli(t, 'doctor');
   assert.match(doctor.stdout, /Node.js 24\.24/);
   assert.match(doctor.stdout, /DSH.*optional/);
-  if (process.platform !== 'linux') {
+  if (macLocal) {
+    assert.equal(doctor.status, macTools() ? 0 : 1);
+    assert.match(doctor.stdout, /DSH 会话分享暂不支持/);
+  } else if (process.platform !== 'linux') {
     assert.equal(doctor.status, 1);
     assert.match(doctor.stdout, /仅支持 Linux/);
   }

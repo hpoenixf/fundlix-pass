@@ -2,6 +2,8 @@
 
 <a name="私人记忆--linux-本地版-100"></a>
 
+**开发分支 macOS 预览（尚未正式发布）：** Apple Silicon 可独立使用本机加密存储候选；无需 DSH 或模型。会话分享、Pass 核心 SDK 与 demo 仍不支持 macOS。请参阅 [候选范围及复测](../../docs/dsh-macos-local-preview.md)。
+
 ## 私人记忆 · Linux 本地版 1.0.2
 
 在本机记下“代码示例优先用 TypeScript”，下次使用 DeepSeek Harness（DSH）时，可以只把这一条交给当前会话。**只用终端管理加密库时无需 DSH、模型账号或 API Key。** 分享默认关闭，原文须经终端确认。

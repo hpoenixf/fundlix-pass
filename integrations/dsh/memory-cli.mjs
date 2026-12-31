@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { spawnSync } from 'node:child_process';
+import { linuxLocal, localPlatform, macLocal, macTools, probe, terminalInput } from './platform.mjs';
 import { lstatSync, readFileSync } from 'node:fs';
 import { check, commit, decode, encode, ensureNewVault, grantFor, Guidance, readBytes, token,
   transaction, validateText, backupNew } from './vault.mjs';
@@ -8,11 +8,11 @@ import { approve, keyctl, lock, revoke } from './private-session.mjs';
 const [action, id, code] = process.argv.slice(2);
 const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version;
 const usage = [
-  'fundlix-dsh-memory ' + version + ' · Linux 本机加密记忆',
+  'fundlix-dsh-memory ' + version + ' · 本机加密记忆',
   '首次使用   doctor → init → add → list → backup FILE → verify-backup FILE',
   '查阅编辑   search | show ID | replace ID | remove ID',
   '口令恢复   rotate | restore FILE（只恢复到空环境）',
-  'DSH 分享   share ID CODE | revoke CODE | lock（仅当前内核会话）',
+  'DSH 分享   share ID CODE | revoke CODE | lock（仅 Linux 当前内核会话）',
   '已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。',
   '示例   fundlix-dsh-memory doctor'
 ].join('\n');
@@ -20,9 +20,7 @@ const terminal = '请在本机交互终端直接运行，勿使用管道、重�
 const ringHelp = '请检查 keyutils 和 Linux 会话密钥环，确保与 DSH 在同一授权终端中运行。';
 
 function ask(label, visible = false) {
-  const result = spawnSync('/usr/bin/systemd-ask-password',
-    ['--timeout=120', '--emoji=no', '-n', '--echo=' + (visible ? 'yes' : 'no'), label],
-    { stdio: ['inherit', 'pipe', 'inherit'], timeout: 125000, maxBuffer: 16384 });
+  const result = terminalInput(label, visible);
   check(result.status === 0 && result.stdout.length,
     '输入为空、超时或已取消。若没有出现提示，请运行 fundlix-dsh-memory doctor。');
   return result.stdout;
@@ -53,21 +51,22 @@ function confirm(word) {
 }
 // No vault access, TTY prompt, key enumeration or forwarding of probe output.
 function doctor() {
-  const probe = (bin, args) => spawnSync(bin, args, { stdio: 'ignore', timeout: 3000 }).status === 0;
-  const linux = process.platform === 'linux';
+  const linux = linuxLocal;
   const [major, minor] = process.versions.node.split('.').map(Number);
   const checks = [
-    ['Linux', linux, '仅支持 Linux 本地文件系统。macOS 和 Windows 暂无原生支持。'],
+    ['Local storage (Linux / macOS ARM64)', localPlatform, '仅支持 Linux 或 Apple Silicon macOS 本地文件系统。'],
     ['Node.js 24.24+ (<25)', major === 24 && minor >= 24, '请切换到已验证的 Node.js 24.24.0。'],
+    ...(macLocal ? [['macOS native file lock & TTY', macTools(), '需要可用的系统 Python 3（fcntl、getpass、termios）。']] : [
     ['flock', linux && probe('/usr/bin/flock', ['--version']), '请安装 util-linux。'],
     ['systemd-ask-password', linux && probe('/usr/bin/systemd-ask-password',
-      ['--timeout=120', '--emoji=no', '-n', '--echo=no', '--version']), '请检查 systemd 口令工具及选项支持。']
+      ['--timeout=120', '--emoji=no', '-n', '--echo=no', '--version']), '请检查 systemd 口令工具及选项支持。']])
   ];
   console.log('fundlix-dsh-memory ' + version + ' · ' + process.platform + ' · Node ' + process.version);
   for (const [name, ok, hint] of checks) console.log(name, ok ? 'OK' : 'unavailable · ' + hint);
   const visible = linux && probe(keyctl, ['describe', '@s']);
   console.log('DSH session keyring (optional)', visible ? 'visible · 尚未验证写入权限。' : 'unavailable · 单独使用加密库无需密钥环。');
   if (linux && !visible) console.log(ringHelp);
+  if (macLocal) console.log('macOS 仅支持独立本机库，DSH 会话分享暂不支持。');
   if (!checks.every(([, ok]) => ok)) process.exitCode = 1;
   else console.log('本机工具齐备。首次运行 fundlix-dsh-memory init，已有库请用 fundlix-dsh-memory list。');
 }
@@ -169,7 +168,8 @@ function main() {
   if (['show', 'replace', 'remove', 'share'].includes(action)) check(valid(id), '记录 ID 须为 list 显示的 32 位小写十六进制值。');
   if (action === 'share' || action === 'revoke') check(valid(action === 'share' ? code : id), '请核对 /pass request 给出的完整请求码。');
   check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY, terminal);
-  check(process.platform === 'linux', '仅支持 Linux。请运行 fundlix-dsh-memory doctor。');
+  check(localPlatform && (!macLocal || macTools()), '本机存储平台或工具不支持。请运行 fundlix-dsh-memory doctor。');
+  if (['share','revoke','lock'].includes(action)) check(linuxLocal, 'DSH 会话分享仅支持 Linux；macOS 本机库不会分享。');
   if (action === 'verify-backup') withBackup(records => console.log('备份可解密，记录数 ' + records.size));
   else if (action === 'lock') lock();
   else if (action === 'revoke') check(revoke(id), '未找到可撤销的请求或授权，可能已过期。' + ringHelp);

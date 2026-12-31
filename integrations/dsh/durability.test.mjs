@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync, openSync, closeSync, constants, renameSync, existsSync } from 'node:fs';
+import { checkedLocalFD, macLocal } from './platform.mjs';
 import { backupNew, commit, decode, encode, privateDir, readBytes, token, transaction } from './vault.mjs';
 
 const password = Buffer.from('only-test-fixtures');
@@ -95,4 +96,80 @@ test('truncated backup and failed retry never overwrite a previous snapshot', t 
     assert.throws(() => backupNew(backup, newBytes));
     assert.ok(readBytes(backup).equals(oldBytes));
   }
+});
+
+// A distinct process cannot enter a live local writer's critical section.
+// The same lock is reacquired after release; the killed-writer tests above
+// separately prove release following SIGKILL at each interruption boundary.
+test('independent process lock contention and release', t => {
+  tempHome(t);
+  const child = () => spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import { transaction } from './vault.mjs';
+    try { transaction(() => console.log('ENTERED')); }
+    catch { process.exitCode = 42; }
+  `], { cwd: import.meta.dirname, encoding: 'utf8', timeout: 10000 });
+  transaction(() => {
+    const r = child();
+    assert.equal(r.status, 42);
+    assert.doesNotMatch(r.stdout, /ENTERED/);
+  });
+  const r = child();
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /ENTERED/);
+});
+
+// Only newly created synthetic fixtures receive a test ACL. Never use a real
+// vault or change permissions on any existing user or system directory.
+function fixtureACL(path) {
+  // ACL presence, not a denial of the current test process's cleanup access.
+  const set = spawnSync('/bin/chmod', ['+a', 'everyone allow read', path], { stdio: 'ignore' });
+  assert.equal(set.status, 0);
+}
+function clearFixtureACL(path) {
+  if (existsSync(path)) assert.equal(spawnSync('/bin/chmod', ['-N', path], { stdio: 'ignore' }).status, 0);
+}
+
+test('macOS FD qualification rejects ACL-bound object even when its path changes', { skip: !macLocal }, t => {
+  const home = tempHome(t);
+  const source = join(home, 'fixture'), moved = join(home, 'moved');
+  writeFileSync(source, oldBytes, { mode: 0o600 });
+  let aclPath = source;
+  fixtureACL(source);
+  try {
+    const original = openSync(source, constants.O_RDONLY);
+    try {
+      assert.equal(checkedLocalFD(original), false);
+      renameSync(source, moved);
+      aclPath = moved;
+      writeFileSync(source, newBytes, { mode: 0o600 });
+      const replacement = openSync(source, constants.O_RDONLY);
+      try { assert.equal(checkedLocalFD(replacement), true); assert.equal(checkedLocalFD(original), false); }
+      finally { closeSync(replacement); }
+    } finally { closeSync(original); }
+  } finally { clearFixtureACL(aclPath); }
+});
+
+test('macOS rejects ACL parent before backup source read or target creation', { skip: !macLocal }, t => {
+  const home = tempHome(t);
+  const dir = join(home, 'acl-parent'); mkdirSync(dir, { mode: 0o700 });
+  const source = join(dir, 'source'); writeFileSync(source, oldBytes, { mode: 0o600 });
+  fixtureACL(dir);
+  try {
+    assert.throws(() => readBytes(source));
+    assert.throws(() => backupNew(join(dir, 'new-backup'), newBytes));
+    assert.deepEqual(readdirSync(dir), ['source']);
+    assert.ok(readFileSync(source).equals(oldBytes));
+  } finally { clearFixtureACL(dir); }
+});
+
+test('macOS rejects unqualified home, and non-APFS directory FD', { skip: !macLocal }, t => {
+  const home = tempHome(t);
+  fixtureACL(home);
+  try {
+    assert.throws(() => transaction(() => commit(oldBytes, true)));
+    assert.deepEqual(readdirSync(home), []);
+  } finally { clearFixtureACL(home); }
+  // Read-only metadata of a standard devfs directory; never create files there.
+  const dev = openSync('/dev', constants.O_RDONLY | constants.O_DIRECTORY);
+  try { assert.equal(checkedLocalFD(dev), false); } finally { closeSync(dev); }
 });
