@@ -20,6 +20,9 @@ test('Codex ignores prose, refuses subagent markers and limits context', () => {
   for (const patch of [{ agent_id: 'child' }, { agent_type: 'reviewer' }, { session_id: '' }, { turn_id: '' }]) {
     assert.equal(handle({ ...read, ...patch }, run).decision, 'block');
   }
+  for (const prompt of ['pass read', 'pass read bad', 'pass request extra', ' pass status', 'pass clear\n']) {
+    assert.equal(handle(event(prompt), run).decision, 'block');
+  }
   assert.equal(calls, 0);
   assert.equal(handle(read, run).decision, 'block');
   assert.equal(calls, 1);
@@ -46,6 +49,20 @@ test('standalone host packages require explicit activation', async t => {
   finally { if (prior !== undefined) process.env.FUNDLIX_PASS_PRIVATE = prior; }
 });
 
+test('OpenCode refuses child, missing and mismatched sessions before approval', async t => {
+  const { out } = stage(t);
+  const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/index.mjs')));
+  const old = { ...process.env };
+  t.after(() => { process.env = old; });
+  process.env.FUNDLIX_PASS_NODE = process.execPath;
+  process.env.FUNDLIX_PASS_PRIVATE = '1';
+  for (const data of [undefined, { id: 'other' }, { id: 'one', parentID: 'root' }]) {
+    const { tool } = await plugin({ client: { session: { get: async () => ({ data }) } } });
+    assert.equal(await tool.pass_request.execute({}, { sessionID: 'one' }), 'Pass unavailable.');
+    assert.equal(await tool.pass_request.execute({ sessionID: 'root' }, { sessionID: 'one' }), 'Pass unavailable.');
+  }
+});
+
 test('Linux shared vault, separate hosts, one-shot reads, cancellation and global lock',
   { skip: process.env.PASS_ISOLATED_KEYRING !== '1' }, async t => {
     const { home, out } = stage(t);
@@ -62,7 +79,9 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
       input: JSON.stringify(event(prompt))
     }));
     const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/index.mjs')));
-    const pluginInstance = await plugin();
+    const pluginInstance = await plugin({ client: { session: {
+      get: async ({ path }) => ({ data: { id: path.id } })
+    } } });
     const { tool } = pluginInstance;
     const oc = (action, sessionID = 'same') => tool['pass_' + action].execute({}, { sessionID, ask: async () => {} });
     const codeOf = text => text.match(/share ([a-f0-9]{32})/)[1];
@@ -108,8 +127,9 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
     approve(pending, grant);
     const denied = await tool.pass_read.execute({}, { sessionID: 'same', ask: async () => { throw Error(); } });
     assert.doesNotMatch(denied, /paper kites/);
-    const wait = Promise.withResolvers();
-    const reading = tool.pass_read.execute({}, { sessionID: 'same', ask: () => wait.promise });
+    const wait = Promise.withResolvers(), waitStarted = Promise.withResolvers();
+    const reading = tool.pass_read.execute({}, { sessionID: 'same', ask: () => { waitStarted.resolve(); return wait.promise; } });
+    await waitStarted.promise;
     const cleared = await oc('clear');
     wait.resolve();
     assert.doesNotMatch(await reading, /paper kites/);
@@ -118,8 +138,9 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
 
     const abandoned = codeOf(await oc('request'));
     approve(abandoned, grant);
-    const deleted = Promise.withResolvers();
-    const late = tool.pass_read.execute({}, { sessionID: 'same', ask: () => deleted.promise });
+    const deleted = Promise.withResolvers(), deletedStarted = Promise.withResolvers();
+    const late = tool.pass_read.execute({}, { sessionID: 'same', ask: () => { deletedStarted.resolve(); return deleted.promise; } });
+    await deletedStarted.promise;
     await pluginInstance.event({ event: { type: 'session.deleted', properties: { info: { id: 'same' } } } });
     deleted.resolve();
     assert.doesNotMatch(await late, /paper kites/);

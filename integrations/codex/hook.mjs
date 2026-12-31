@@ -9,9 +9,9 @@ const denied = receipt('Pass unavailable. Check the session, approval, expiry an
 export function handle(event, run = dispatch) {
   if (event?.hook_event_name !== 'UserPromptSubmit' || typeof event.prompt !== 'string') return {};
   const match = /^pass (request|status|read|clear)(?: ([a-f0-9]{32}))?$/.exec(event.prompt);
-  if (!match) return {};
+  if (!match) return /^pass (request|read|status|clear)\b/i.test(event.prompt.trimStart()) ? denied : {};
   const [, action, code] = match;
-  if (!event.turn_id || !event.session_id || event.agent_id != null || event.agent_type != null ||
+  if (typeof event.turn_id !== 'string' || !event.turn_id || typeof event.session_id !== 'string' || !event.session_id || event.agent_id != null || event.agent_type != null ||
       (action === 'request') !== !code) return denied;
   try {
     const { text } = run('codex', event.session_id, action, code);

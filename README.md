@@ -1,6 +1,6 @@
 # Fundlix Pass
 
-[Linux private memory · Codex, OpenCode and DSH preview](docs/private-hosts.md)
+[Linux private memory · Codex and OpenCode plugins 1.0.0](docs/private-hosts.md)
 
 **Personal data sync and protection for the AI era.**
 

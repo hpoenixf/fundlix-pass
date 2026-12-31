@@ -13,7 +13,7 @@ import secrets
 
 import pexpect
 
-root = Path(__file__).resolve().parent
+root = Path(os.environ['PASS_INSTALLED_HOSTS'])
 node = shutil.which('node')
 oc = shutil.which('opencode')
 codex = shutil.which('codex')
@@ -53,7 +53,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
 password = 'only-disposable-fixture'
 def tty(env, args, inputs):
-    child = pexpect.spawn(node, [str(root.parent/'src/private/cli.mjs'), *args], env=env, timeout=35, encoding='utf8')
+    child = pexpect.spawn(node, [str(root/'src/private/cli.mjs'), *args], env=env, timeout=35, encoding='utf8')
     try:
         for value in inputs:
             child.expect_exact(':')
@@ -79,7 +79,7 @@ def check_codex(home, env, provider):
     def run(args):
         return subprocess.run([codex,*args], cwd=home,env=env,timeout=45,stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-    assert run(['plugin','marketplace','add',str(home/'plugins')]).returncode == 0
+    assert run(['plugin','marketplace','add',str(root)]).returncode == 0
     assert run(['plugin','add','pass@fundlix']).returncode == 0
     # One invocation at a time in a fresh test home with only the locally built hook.
     # No persistent trust, user settings, credentials or external model endpoint.
@@ -104,6 +104,9 @@ def check_codex(home, env, provider):
     receipt = tty(env, ['pending-codex', thread[1]], [])
     code = re.search('share ([0-9a-f]{32})', receipt)
     assert code and 'paper kites' not in receipt
+    turn('pass read bad', thread[1])
+    turn('pass status ' + code[1], thread[1])
+    assert not seen, 'control prompt reached provider'
     approve(env, code[1])
     read = 'pass read ' + code[1]
     turn(read)
@@ -117,7 +120,7 @@ def check_codex(home, env, provider):
 
 def opencode(home, env, provider):
     assert oc
-    config = {'plugin':[(home/'plugins/opencode/index.mjs').as_uri()],
+    config = {'plugin':[(root/'opencode/index.mjs').as_uri()],
               'model':'fixture/fixture','small_model':'fixture/fixture',
               'enabled_providers':['fixture'], 'permission':{'*':'deny','pass_*':'allow'},
               'provider':{'fixture':{'npm':'@ai-sdk/openai-compatible','name':'Fixture',
@@ -151,6 +154,9 @@ def opencode(home, env, provider):
                 assert state['status']=='completed', state['status']
                 return state['output']
             a, b = session(), session()
+            child = api('/session', {'title':'child', 'parentID':a})
+            assert child.get('parentID') == a
+            assert 'unavailable' in tool(child['id'],'pass_request')
             output = tool(a,'pass_request')
             if not isolated:
                 assert 'unavailable' in output
@@ -180,7 +186,6 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127
     env = dict(PATH=os.environ['PATH'], HOME=tmp, LANG='C.UTF-8', FUNDLIX_PASS_LANG='en',
                FUNDLIX_PASS_NODE=node, FUNDLIX_PASS_PRIVATE='1', CODEX_HOME=tmp+'/codex-home')
     threading.Thread(target=server.serve_forever,daemon=True).start()
-    subprocess.run([node,root/'build-hosts.mjs',home/'plugins'],env=env,check=True)
     provider = 'http://127.0.0.1:'+str(server.server_port)+'/v1'
     if isolated:
         setup(env)
