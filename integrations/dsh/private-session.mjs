@@ -1,6 +1,6 @@
 import { msg } from '../../src/private/locale.mjs';
 import { token } from './vault.mjs';
-import { channel, request as issue } from '../../src/private/grants.mjs';
+import { channel, preflight, request as issue } from '../../src/private/grants.mjs';
 export { approve, keyctl, lock, revoke, preflight } from '../../src/private/grants.mjs';
 
 export const request = () => issue('dsh', token());
@@ -26,7 +26,7 @@ export function registerPrivate(ctx) {
           const code = access.request();
           sessions.set(session, { code, access, active: false });
           return ok(msg('请在启动 DSH 的终端中选取记录，3 分钟内运行以下命令。\n', 'Run in the DSH terminal within three minutes and choose a record.\n') +
-            'fundlix-dsh-memory share ' + code +
+            'fundlix-dsh-memory share ' + code + '\ndsh ' + preflight(code).binding.slice(0, 12) +
             msg('\n核对并批准后回到本会话执行 /pass select。不要在聊天中输入口令或正文。', '\nAfter approval run /pass select here. Never enter passphrases or memory text in chat.'));
         }
         if (action === 'clear') {

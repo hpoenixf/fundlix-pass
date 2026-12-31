@@ -89,3 +89,41 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
       assert.equal(codex('pass read ' + code).decision, 'block');
     }
   });
+
+test('DSH feedback survives a late mount, is scoped and follows the reply locale', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const { readFileSync } = await import('node:fs');
+  let mount, send, dispose, state, listener;
+  const timers = new Set();
+  const react = {
+    createElement: (kind, props, ...children) => ({ kind, props, children }),
+    useState: () => [state, value => { state = value; }],
+    useEffect(fn, deps) { if (typeof deps[0] === 'string') listener = fn(); }
+  };
+  const ctx = {
+    effect(fn) { dispose = fn(); },
+    on(name, fn) { send = fn; },
+    slots: { inject(name, fn) { fn(); }, register(meta, fn) { mount = fn; } }
+  };
+  runInNewContext(readFileSync(new URL('./dsh/client.js', import.meta.url), 'utf8'), {
+    window: { __ModuleLoader__: { load(plugin) { plugin.factory(() => react).apply(ctx); } } },
+    navigator: { language: 'zh-CN' },
+    setTimeout(fn) { timers.add(fn); return fn; },
+    clearTimeout(fn) { timers.delete(fn); }
+  });
+  send('one', 'pass', { text: 'Waiting for approval' });
+  const render = id => mount({ sessionId: id });
+  assert.equal(render('two'), null);
+  listener();
+  assert.equal(render('one'), null);
+  listener();
+  const panel = render('one');
+  const button = panel.children[0].children[1];
+  assert.equal(button.children[0], 'Hide');
+  button.props.onClick();
+  listener();
+  assert.equal(render('one'), null);
+  send('two', 'pass', { text: '等待批准' });
+  dispose();
+  assert.equal(timers.size, 0);
+});

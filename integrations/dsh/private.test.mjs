@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, chmodSync, statSync, symlinkSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { encode, decode, commit, transaction, token, readBytes, grantFor, selected, privateDir } from './vault.mjs';
+import { encode, decode, validateText, commit, transaction, token, readBytes, grantFor, selected, privateDir } from './vault.mjs';
 import { approve, registerPrivate, lock, revoke } from './private-session.mjs';
 
 const pass = Buffer.from('fixture-password-only');
@@ -151,4 +151,8 @@ test('lock never creates a new ring, and clears only this plugin in the current 
 test('private v1 envelope refuses unsigned extra fields', () => {
   const extended = Buffer.from(JSON.stringify({ ...JSON.parse(bytes), extra: true }));
   assert.throws(() => decode(extended, pass));
+});
+
+test('all private entry points reject Unicode line and paragraph separators', () => {
+  for (const separator of ['\u2028', '\u2029']) assert.throws(() => validateText('a' + separator + 'b'));
 });

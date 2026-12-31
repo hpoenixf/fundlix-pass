@@ -32,5 +32,5 @@ write('.agents/plugins/marketplace.json', { name: 'fundlix', plugins: [{
 }] });
 write('codex/.codex-plugin/plugin.json', { name: 'pass', version, description: 'Explicit, terminal-approved Linux memory', hooks: './hooks/hooks.json' });
 write('codex/hooks/hooks.json', { hooks: { UserPromptSubmit: [{ hooks: [{
-  type: 'command', command: '"$FUNDLIX_PASS_NODE" "$PLUGIN_ROOT/hook.mjs"', timeout: 15
+  type: 'command', command: 'if [ "$FUNDLIX_PASS_PRIVATE" = 1 ]; then exec "$FUNDLIX_PASS_NODE" "$PLUGIN_ROOT/hook.mjs"; fi', timeout: 15
 }] }] } });

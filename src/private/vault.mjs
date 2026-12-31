@@ -1,4 +1,4 @@
-// Linux single-owner vault. DSH receives one record key, never the index key.
+// Linux single-owner vault. A host receives one record key, never the index key.
 import { msg } from './locale.mjs';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 import { constants as C, closeSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
@@ -21,7 +21,7 @@ const format = 'fundlix-private-v1';
 
 export function validateText(text) {
   check(typeof text === 'string' && text.trim() && text.isWellFormed() &&
-    !/[\p{Cc}\p{Cf}]/u.test(text.replaceAll('\n', '')) && Buffer.byteLength(text) <= 8192);
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text.replaceAll('\n', '')) && Buffer.byteLength(text) <= 8192);
   return text;
 }
 

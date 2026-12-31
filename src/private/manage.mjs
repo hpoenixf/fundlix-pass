@@ -20,7 +20,6 @@ export function run(command, version) {
     check(result.status === 0 && result.stdout.length, msg('输入已取消或无效。限单行 8192 字节，未写入。', 'Cancelled or invalid input. One line up to 8192 bytes. Nothing written.'));
     try {
       const value = new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(result.stdout);
-      check(!/[\p{Zl}\p{Zp}]/u.test(value));
       return validateText(value);
     } catch { throw new Guidance(msg('请输入有效的单行文字，未写入。', 'Enter valid single-line text. Nothing written.')); }
     finally { result.stdout.fill(0); }
