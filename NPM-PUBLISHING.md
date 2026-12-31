@@ -71,20 +71,34 @@ downloaded archive offline into an anonymous empty consumer and exercises SDK,
 CLI and selected stdio. A failed consumer may be retried; its job has no upload
 permission. No stable or real-data release is authorized by this workflow.
 
-## Separate DSH bundle releases
+## Separate DSH bundle releases / DSH 正式版
 
-The protected tag `dsh-v1.0.0` triggers `publish-dsh.yml` on the reviewed main
-commit. This release promotes only `@fundlix/dsh-pass` to latest. Its previous
-latest must be the staging placeholder or the same verified version. The
-alpha.6 package remains on next as the upgrade baseline. Core tags are separate.
+Only `@fundlix/dsh-pass` uses `publish-dsh.yml`. Its existing npm Trusted
+Publisher is bound to `hpoenixf/fundlix-pass` and `npm-production`. Keep the
+admin-only `dsh-v*` rule. Only the publish job can request OIDC. The core
+preview, other products and the DSH `next` channel are independent.
 
-Keep the dsh-v* admin-only tag rule, the npm-production tag allowlist and
-the npm trusted publisher for hpoenixf/fundlix-pass, publish-dsh.yml,
-npm-production. Only the publish job has OIDC write permission. No registry
-credentials are needed for the isolated Linux tests or anonymous readback.
+1. 在 PR 中更新 `integrations/dsh/package.json` 的正式版本、用户文档和版本说明。
+   选择大于当前 npm 所有正式版的 `MAJOR.MINOR.PATCH`，不使用前导零、预发布或构建后缀。
+   运行 `node --test release.test.mjs`，等待 Verify 的两项检查通过后合并。
+2. 确认 main 上的发布提交和版本。用该提交创建一次受保护的 `dsh-v<版本>` 标签。
+   工作流比对标签、main 历史、包身份、文件清单和字节，核验 npm 版本索引和精确版本。
+   已发布且内容相同的 latest 直接进入消费验收。版本倒退、同版不同包或索引矛盾时停止。
+3. Linux 验收通过的 tarball 按 artifact ID 传给 publish。上传前再次比对清单、SHA-256 和
+   npm 现状。只执行一次带 provenance 的 publish。若返回结果不明，先匿名轮询核对公开制品。
+4. consumer 独立从 npm 读取 latest、精确版本和公开 tarball，核对 SHA-256 与 SHA-512，
+   再用临时 HOME、隔离内核密钥环和 DSH Web 验收。检查工作流摘要与签名后，在原标签
+   对应的 GitHub Release 写明版本、安装、升级、已知边界、SHA-256 和 Run。全程只用虚构记录。
 
-Check the archive allowlist and checksum, legacy upgrade and recovery,
-TTY prompts, kernel session, DSH Web and uninstall before publication.
-If only readback fails, verify the registry and retry the consumer job alone.
-Never move an existing tag. For future versions review the explicit version
-and predecessor checks in the workflow and check-archive.mjs in the release PR.
+### 恢复 / Recovery
+
+- **consumer 失败**。先查看 `npm view @fundlix/dsh-pass dist-tags --registry=https://registry.npmjs.org/`
+  和 `npm view @fundlix/dsh-pass@<版本> dist --registry=https://registry.npmjs.org/`。
+  从独立空目录匿名下载并核对 qualify 给出的 SHA-256。latest、版本接口和 CDN 可相差数分钟。
+  公开内容正确后只执行 `gh run rerun <run-id> --job <consumer-job-id>`。该 job 没有发布权限。
+- **publish 中断或结果不明**。先等 registry 同步，核对同一份制品和原 Run。
+  如同版同包已是 latest，重跑失败的 publish 会再次查验后跳过上传并继续 consumer。
+  只有确认该版本从未发出且故障已修复，才可重跑失败的发布 job。制品已过期时从原标签
+  重新验收并核对历史摘要。内容冲突、已出现更高版本或状态持续矛盾时停止，调查后用新版本修正。
+- **标签或候选包错误**。修复 PR 后递增版本，保留原有标签和已发布包。不要删除、移动标签，
+  也不要用手工切换 dist-tag、写入 npm Token 或本机重发来恢复。

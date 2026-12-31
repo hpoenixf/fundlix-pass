@@ -1,7 +1,7 @@
-name: Publish DSH plugin 1.0
+name: Publish DSH stable
 on:
   push:
-    tags: ['dsh-v1.0.0']
+    tags: ['dsh-v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
 concurrency:
@@ -13,16 +13,19 @@ defaults:
 jobs:
   qualify:
     if: >-
-      github.repository == 'hpoenixf/fundlix-pass' && github.ref_protected &&
+      github.repository == 'hpoenixf/fundlix-pass' && github.event_name == 'push' &&
+      github.ref_type == 'tag' && github.ref_protected &&
       github.event.created && !github.event.deleted && !github.event.forced
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
       sha: ${{ steps.pack.outputs.sha }}
+      eligible: ${{ steps.pack.outputs.eligible }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -33,28 +36,23 @@ jobs:
         run: |
           set -euo pipefail
           git merge-base --is-ancestor HEAD origin/main
-          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$GITHUB_SHA"
           cd integrations/dsh
-          test "$GITHUB_REF_NAME" = "dsh-v$(node -p "require('./package.json').version")"
           file=$(npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP")
           mv "$RUNNER_TEMP/$file" "$RUNNER_TEMP/plugin.tgz"
           node check-archive.mjs "$RUNNER_TEMP/plugin.tgz"
-          echo "sha=$(sha256sum "$RUNNER_TEMP/plugin.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - name: Verify in disposable sessions without publishing credentials
+          node release.mjs qualify "$RUNNER_TEMP/plugin.tgz"
+      - name: Test the exact candidate in disposable Linux sessions
+        env:
+          SHA: ${{ steps.pack.outputs.sha }}
         run: |
           set -euo pipefail
           npm test
-          sudo apt-get update
-          sudo apt-get install -y keyutils python3-pexpect
-          cd integrations/dsh
-          npm install --ignore-scripts --no-audit --no-fund --no-save @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.25.0
-          export PATH="$(dirname "$(command -v node)"):$PWD/node_modules/.bin:/usr/bin:$PATH"
-          test "$(node -v)" = v24.24.0
-          test "$(pnpm --version)" = 11.25.0
-          keyctl session - env PASS_ISOLATED_KEYRING=1 npm test
-          keyctl session - bash verify.sh "$RUNNER_TEMP/plugin.tgz"
-          echo "${{ steps.pack.outputs.sha }}  $RUNNER_TEMP/plugin.tgz" | sha256sum -c -
+          bash integrations/dsh/ci.sh qualify "$RUNNER_TEMP/plugin.tgz"
+          echo "$SHA  $RUNNER_TEMP/plugin.tgz" | sha256sum -c -
       - id: upload
+        if: steps.pack.outputs.eligible == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: verified-dsh-${{ github.run_id }}-${{ github.run_attempt }}
@@ -62,13 +60,22 @@ jobs:
           if-no-files-found: error
   publish:
     needs: qualify
+    if: needs.qualify.outputs.eligible == 'true'
     runs-on: ubuntu-24.04
     environment: npm-production
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /integrations/dsh/package.json
+            /integrations/dsh/release.mjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.24.0'
@@ -78,51 +85,46 @@ jobs:
           artifact-ids: ${{ needs.qualify.outputs.artifact }}
           merge-multiple: true
           path: ${{ runner.temp }}/verified
-      - name: Publish verified archive only
+      - id: recheck
+        name: Recheck the approved bytes and registry immediately before upload
         env:
-          SHA: ${{ needs.qualify.outputs.sha }}
+          EXPECTED_SHA: ${{ needs.qualify.outputs.sha }}
+        run: node integrations/dsh/release.mjs recheck "$RUNNER_TEMP/verified/plugin.tgz"
+      - name: Submit once via npm Trusted Publishing
+        if: steps.recheck.outputs.eligible == 'true'
+        env:
+          EXPECTED_SHA: ${{ needs.qualify.outputs.sha }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/verified"
-          echo "$SHA  plugin.tgz" | sha256sum -c -
-          version="${GITHUB_REF_NAME#dsh-v}"
-          test "$version" = 1.0.0
-          test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).name")" = '@fundlix/dsh-pass'
-          test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")" = "$version"
-          test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).publishConfig.tag")" = latest
-          prev=$(npm view @fundlix/dsh-pass dist-tags.latest --prefer-online)
-          if [[ "$prev" != "$version" ]]; then
-            # Refuse to overwrite an unexpected stable channel.
-            test "$prev" = 0.0.0-stage
-            npm publish ./plugin.tgz --tag latest --access public --provenance --ignore-scripts --fetch-retries=0
+          if ! npm publish ./plugin.tgz --registry=https://registry.npmjs.org/ --tag latest --access public --provenance --ignore-scripts --fetch-retries=0; then
+            echo "::warning::Uncertain upload. Checking public bytes without repeating npm publish."
+            node "$GITHUB_WORKSPACE/integrations/dsh/release.mjs" consumer "$RUNNER_TEMP/reconciled.tgz"
           fi
   consumer:
     needs: [qualify, publish]
+    if: >-
+      !cancelled() && needs.qualify.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' && needs.qualify.outputs.eligible == 'false'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    env:
+      EXPECTED_SHA: ${{ needs.qualify.outputs.sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - name: Read back anonymous package and latest tag
-        env:
-          SHA: ${{ needs.qualify.outputs.sha }}
+      - name: Verify public latest, version, integrity and SHA-256 without npm credentials
+        run: node integrations/dsh/release.mjs consumer "$RUNNER_TEMP/public.tgz"
+      - name: Cold install, TTY lifecycle, keyring, real DSH Web, revoke and uninstall
         run: |
           set -euo pipefail
-          cd "$(mktemp -d)"
-          version="${GITHUB_REF_NAME#dsh-v}"
-          # The registry may expose latest before the tarball reaches its CDN.
-          for delay in 0 5 10 20 30 60 60 60 60 60 60 60; do
-            sleep "$delay"
-            if [[ "$(npm view @fundlix/dsh-pass dist-tags.latest --prefer-online --fetch-retries=0)" == "$version" ]] &&
-               file=$(npm pack "@fundlix/dsh-pass@$version" --loglevel=error --ignore-scripts --prefer-online --fetch-retries=0); then
-              echo "$SHA  $file" | sha256sum -c -
-              npm install "./$file" --ignore-scripts --no-audit --no-fund
-              node_modules/.bin/fundlix-dsh-memory help
-              node_modules/.bin/fundlix-dsh-memory doctor
-              exit 0
-            fi
-            echo "Waiting for public latest tag and archive for $version"
-          done
-          exit 1
+          bash integrations/dsh/ci.sh consumer "$RUNNER_TEMP/public.tgz"
+          echo "$EXPECTED_SHA  $RUNNER_TEMP/public.tgz" | sha256sum -c -
+          echo "Verified @fundlix/dsh-pass@${GITHUB_REF_NAME#dsh-v} · latest · SHA-256 $EXPECTED_SHA · Linux / DSH Web · synthetic records, no model call" >> "$GITHUB_STEP_SUMMARY"
