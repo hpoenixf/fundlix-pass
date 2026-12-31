@@ -98,7 +98,7 @@ jobs:
   consumer:
     needs: [qualify, publish]
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
@@ -111,14 +111,16 @@ jobs:
           set -euo pipefail
           cd "$(mktemp -d)"
           version="${GITHUB_REF_NAME#dsh-v}"
-          for delay in 0 5 10 20 30 60; do
+          # The registry may expose next before the tarball reaches its CDN.
+          for delay in 0 5 10 20 30 60 60 60 60 60 60 60; do
             sleep "$delay"
-            if [[ "$(npm view @fundlix/dsh-pass dist-tags.next --prefer-online --fetch-retries=0)" == "$version" ]]; then
-              file=$(npm pack "@fundlix/dsh-pass@$version" --silent --ignore-scripts)
+            if [[ "$(npm view @fundlix/dsh-pass dist-tags.next --prefer-online --fetch-retries=0)" == "$version" ]] &&
+               file=$(npm pack "@fundlix/dsh-pass@$version" --loglevel=error --ignore-scripts --prefer-online --fetch-retries=0); then
               echo "$SHA  $file" | sha256sum -c -
               npm install "./$file" --ignore-scripts --no-audit --no-fund
               node_modules/.bin/fundlix-dsh-memory help
               exit 0
             fi
+            echo "Waiting for public next tag and archive for $version"
           done
           exit 1
