@@ -114,3 +114,31 @@ test('a shortened kernel timeout really stops an already selected context',
     assert.equal(provider.text({ session }), '');
     assert.equal(run('select').kind, 'error');
   });
+
+test('lock never creates a new ring, and clears only this plugin in the current kernel session',
+  { skip: process.env.PASS_ISOLATED_KEYRING !== '1' }, async t => {
+    setup(t);
+    const { execFileSync } = await import('node:child_process');
+    // A second, initially empty session keeps this independent of other tests.
+    const script = `
+      import assert from 'node:assert/strict';
+      import { execFileSync, spawnSync } from 'node:child_process';
+      import { keyctl, lock, request, revoke } from './private-session.mjs';
+      const lookup = () => spawnSync(keyctl, ['search', '@s', 'keyring', 'fundlix-dsh-private-v1-' + process.getuid()]);
+      assert.equal(lookup().status, 1);
+      lock();
+      assert.equal(lookup().status, 1);
+      const unrelated = execFileSync(keyctl, ['padd', 'user', 'unrelated-test', '@s'], { input: 'fixture' }).toString().trim();
+      const a = request(), b = request();
+      assert.equal(lookup().status, 0);
+      assert.ok(revoke(a));
+      assert.equal(revoke(a), false);
+      assert.ok(revoke(b));
+      const pending = request();
+      lock();
+      assert.equal(revoke(pending), false);
+      assert.equal(execFileSync(keyctl, ['pipe', unrelated]).toString(), 'fixture');
+    `;
+    execFileSync('/usr/bin/keyctl', ['session', '-', process.execPath, '--input-type=module', '-e', script],
+      { cwd: import.meta.dirname, env: { ...process.env, PATH: '/nonexistent' }, timeout: 25000 });
+  });

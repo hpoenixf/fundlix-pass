@@ -59,19 +59,27 @@ echo 'unselected' | HOME="$root/home-user" "$note" save second
 probe env HOME="$root/home-user" FUNDLIX_PASS_NOTE=work DSH_NOTE_TEST_BIN="$note" dsh web
 HOME="$root/home-user" "$note" remove work
 echo 'Local note + isolated sessions + replacement OK'
-"$root/consumer/node_modules/.bin/fundlix-dsh-memory" doctor
+memory="$root/consumer/node_modules/.bin/fundlix-dsh-memory"
+test "$("$memory" --version)" = "$(node -p "require('./package.json').version")"
+"$memory" --help
+"$memory" doctor
 # Exercise the actual published reader/writer in a separate disposable home.
-mkdir "$root/legacy" "$root/upgrade"
-old=$(npm pack @fundlix/dsh-pass@0.1.0-alpha.6 --ignore-scripts --silent --pack-destination "$root/legacy")
-echo "ac955f614da756716be12456821c7117d6ca50faac4f0dadb488b774acfe50c3  $root/legacy/$old" | sha256sum -c -
-npm install --prefix "$root/legacy" --ignore-scripts --no-audit --no-fund "$root/legacy/$old"
-HOME="$root/upgrade" python3 private-terminal.py upgrade
-echo 'Published alpha.6 vault and backup compatible'
+upgrade() {
+  local legacy="$root/legacy-$1" home="$root/upgrade-$1" old
+  mkdir "$legacy" "$home"
+  old=$(npm pack "@fundlix/dsh-pass@$2" --ignore-scripts --silent --pack-destination "$legacy")
+  echo "$3  $legacy/$old" | sha256sum -c -
+  npm install --prefix "$legacy" --ignore-scripts --no-audit --no-fund "$legacy/$old"
+  HOME="$home" python3 private-terminal.py upgrade "$1"
+  echo "Published $2 vault and backup compatible"
+}
+upgrade alpha 0.1.0-alpha.6 ac955f614da756716be12456821c7117d6ca50faac4f0dadb488b774acfe50c3
+upgrade stable 1.0.0 f12faf510541d120dadd2324b5ae3f4ffba2edd1096e0f01e94a6b332dc21a09
 mkdir "$root/test-private"
 HOME="$root/test-private" python3 private-terminal.py prepare
 echo 'Private TTY lifecycle + rotation + backup restore OK'
 probe env HOME="$root/test-private" FUNDLIX_PASS_PRIVATE=1 dsh web
-echo 'Private approval + selected context + terminal revoke OK'
+echo 'Private approval + standard/chat/minimal scopes + refresh + clear/revoke/lock OK'
 dsh plugin --profile web remove @fundlix/dsh-pass
 dsh web --dump-config >"$root/after.yml"
 if grep -q '@fundlix/dsh-pass' "$root/after.yml"; then exit 1; fi

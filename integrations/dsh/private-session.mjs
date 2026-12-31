@@ -2,19 +2,27 @@ import { spawnSync } from 'node:child_process';
 import { check, selected, token, grantTransaction } from './vault.mjs';
 
 const group = 'fundlix-dsh-private-v1-' + process.getuid?.();
+// The plugin and the terminal must use the same system tool, regardless of
+// which project-local executables an npm script or the host adds to PATH.
+export const keyctl = '/usr/bin/keyctl';
 function ctl(args, input) {
-  const result = spawnSync('keyctl', args, { input, timeout: 2000, maxBuffer: 4096 });
+  const result = spawnSync(keyctl, args, {
+    input, timeout: 2000, maxBuffer: 4096, env: { LC_ALL: 'C' }
+  });
+  // Distinguish a missing entry from a failed lookup. Never create a second
+  // ring on a permission failure or report a successful clear of a new ring.
+  if (args[0] === 'search' && result.status === 1 &&
+      result.stderr.toString().trim().endsWith('Required key not available')) return undefined;
   check(result.status === 0);
-  return result.stdout.toString().trim();
+  try { return result.stdout.toString().trim(); }
+  finally { result.stdout.fill(0); }
 }
 function ring(create = false) {
-  try { return ctl(['search', '@s', 'keyring', group]); }
-  catch {
-    check(create);
-    const id = ctl(['newring', group, '@s']);
-    ctl(['setperm', id, '0x3f000000']);
-    return id;
-  }
+  const found = ctl(['search', '@s', 'keyring', group]);
+  if (found || !create) return found;
+  const id = ctl(['newring', group, '@s']);
+  ctl(['setperm', id, '0x3f000000']);
+  return id;
 }
 function name(code, type) {
   check(typeof code === 'string' && /^[0-9a-f]{32}$/.test(code));
@@ -34,10 +42,13 @@ function put(code, type, data, ttl) {
   } finally { payload.fill(0); }
 }
 function find(code, type) {
-  return ctl(['search', ring(), 'user', name(code, type)]);
+  const groupId = ring();
+  return groupId && ctl(['search', groupId, 'user', name(code, type)]);
 }
 function get(code, type) {
-  const data = JSON.parse(ctl(['pipe', find(code, type)]));
+  const id = find(code, type);
+  check(id);
+  const data = JSON.parse(ctl(['pipe', id]));
   check(data.until > Date.now());
   return data;
 }
@@ -59,14 +70,19 @@ export function revoke(code) {
   return grantTransaction(() => {
     let removed = false;
     for (const type of ['request', 'grant']) {
-      try { ctl(['revoke', find(code, type)]); removed = true; } catch { /* absent or expired */ }
+      const id = find(code, type);
+      if (id) {
+        ctl(['revoke', id]);
+        removed = true;
+      }
     }
     return removed;
   });
 }
 export function lock() {
   return grantTransaction(() => {
-    ctl(['clear', ring(true)]);
+    const id = ring();
+    if (id) ctl(['clear', id]);
   });
 }
 
@@ -104,10 +120,12 @@ export function registerPrivate(ctx) {
         const grant = get(entry.code, 'grant');
         selected(grant);
         entry.active = true;
-        return ok('此会话已授权一条记忆，截止 ' + new Date(grant.until).toISOString() + '。');
+        return ok('此会话已授权一条记忆，截止 ' + new Date(grant.until).toISOString() +
+          '。仅支持可选上下文的预设会附带原文。用 /pass clear 停止分享。');
       } catch {
         if (sessions.get(session)?.active) stop(session);
-        return error('授权未就绪或已过期。检查 keyutils 和终端授权。');
+        if (action === 'request') return error('无法创建请求。请检查 keyutils 和 Linux 会话密钥环，运行 fundlix-dsh-memory doctor。');
+        return error('授权未就绪、已过期或原库已变更。请核对同一密钥环中的终端授权，必要时重新 /pass request。');
       }
     }
   });

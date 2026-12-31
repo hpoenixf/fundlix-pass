@@ -6,7 +6,10 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-export function check(ok) {
+// Only fixed operator guidance is safe to print. Never surface OS or crypto error text.
+export class Guidance extends Error {}
+export function check(ok, message) {
+  if (!ok && message) throw new Guidance(message);
   if (!ok) throw Error('Private memory unavailable');
 }
 const MAX = 2 * 1024 * 1024;
@@ -86,13 +89,15 @@ export function privateDir() {
   const dir = join(home, '.fundlix-private');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const s = lstatSync(dir);
-  check(s.isDirectory() && s.uid === process.getuid() && (s.mode & 0o777) === 0o700);
+  check(s.isDirectory() && s.uid === process.getuid() && (s.mode & 0o777) === 0o700,
+    '私人库目录须由当前用户持有，权限为 0700，且不能使用符号链接。');
   return dir;
 }
 function fileInfo(fd) {
   const s = fstatSync(fd);
   check(s.isFile() && s.uid === process.getuid() && s.nlink === 1 &&
-    (s.mode & 0o777) === 0o600 && s.size <= MAX);
+    (s.mode & 0o777) === 0o600 && s.size <= MAX,
+    '请检查文件是否为当前用户持有的独立普通文件，权限须为 0600，大小不能超过 2 MiB。');
 }
 export function readBytes(file = join(privateDir(), 'vault')) {
   const fd = openSync(file, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
@@ -108,7 +113,9 @@ function withLock(fn, name, flags) {
   const fd = openSync(join(dir, name), C.O_CREAT | C.O_RDWR | C.O_NOFOLLOW | C.O_NONBLOCK, 0o600);
   try {
     fileInfo(fd);
-    check(spawnSync('/usr/bin/flock', [...flags, '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] }).status === 0);
+    const result = spawnSync('/usr/bin/flock', [...flags, '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] });
+    check(result.status !== 1, '操作正在进行中。请先完成另一个终端的操作，再重试。');
+    check(result.status === 0, '无法锁定文件。请运行 fundlix-dsh-memory doctor 并检查文件系统。');
     return fn();
   } finally { closeSync(fd); }
 }
@@ -135,9 +142,13 @@ export function backupNew(path, bytes) {
   syncDir(dir);
   check(readBytes(path).equals(bytes));
 }
+export function ensureNewVault() {
+  check(!lstatSync(join(privateDir(), 'vault'), { throwIfNoEntry: false }),
+    '私人库已存在，未覆盖。请用 list 查阅原库。恢复备份需使用没有现存库的独立账号。');
+}
 export function commit(bytes, create) {
   const dir = privateDir(), target = join(dir, 'vault');
-  if (create) check(!lstatSync(target, { throwIfNoEntry: false }));
+  if (create) ensureNewVault();
   else readBytes(target);
   const temp = join(dir, token() + '.tmp');
   try {
