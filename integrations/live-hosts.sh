@@ -6,14 +6,24 @@ deps=$(mktemp -d)
 trap 'rm -rf "$deps"' EXIT
 npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund @openai/codex@0.180.0 opencode-linux-x64@1.19.6
 export PATH="$deps/node_modules/.bin:$deps/node_modules/opencode-linux-x64/bin:$PATH"
-node host-release.mjs "$deps/release"
+node host-release.mjs "$deps/release" --npm
 archive=$(npm pack "$deps/release" --pack-destination "$deps" --ignore-scripts --silent)
 npm install --offline --prefix "$deps/consumer" --ignore-scripts --no-audit --no-fund "$deps/$archive"
 export PASS_INSTALLED_HOSTS="$deps/consumer/node_modules/@fundlix/pass-plugins"
 test "$("$deps/consumer/node_modules/.bin/fundlix-pass-memory" --version)" = 1.0.0
 status=0
+exercise() {
 for host in codex opencode; do
-  echo "Testing $host"
+  echo "Testing $1 $host"
   keyctl session - env PASS_ISOLATED_KEYRING=1 PASS_HOST="$host" timeout 240 python3 -u live-hosts.py || status=1
 done
+}
+exercise candidate
+# Also qualify the immutable public npm distribution, independently of the checkout.
+npm pack @fundlix/pass-plugins@1.0.0 --pack-destination "$deps/consumer" --ignore-scripts --silent
+public="$deps/consumer/fundlix-pass-plugins-1.0.0.tgz"
+echo "7dfa79b43e103ce0c4ec3c9953f2de9d3e717c4f690a1cce07151e9362bdc602  $public" | sha256sum -c -
+npm install --offline --prefix "$deps/public" --ignore-scripts --no-audit --no-fund "$public"
+export PASS_INSTALLED_HOSTS="$deps/public/node_modules/@fundlix/pass-plugins"
+exercise npm-1.0.0
 exit "$status"
