@@ -63,6 +63,9 @@ export function apply(ctx) {
     input: { hint: 'status | preview | select | clear' },
     handler({ agent: { session }, rawInput }) {
       const action = rawInput.trim() || 'status';
+      if (!read && process.env.FUNDLIX_PASS_DSH === undefined && action !== 'clear') {
+        return error('Pass 未启用。请使用 FUNDLIX_PASS_PRIVATE=1 启动。 / Start DSH with FUNDLIX_PASS_PRIVATE=1 to enable private memory.');
+      }
       if (action === 'help') return success('Synthetic only. /pass preview → /pass select → /pass clear. No history deletion.');
       if (action === 'clear') {
         clear(session);

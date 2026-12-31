@@ -2,6 +2,7 @@
 # Run from integrations/dsh with dsh 0.4.0-rc.2 on PATH.
 set -euo pipefail
 umask 077
+export FUNDLIX_PASS_LANG=zh
 root=$(mktemp -d)
 demo=
 export DSH_HOME="$root/home"
@@ -20,7 +21,7 @@ cleanup() {
 }
 trap cleanup EXIT
 if [[ $# == 0 ]]; then
-  archive="$root/$(npm pack --silent --ignore-scripts --pack-destination "$root")"
+  archive="$root/$(node pack.mjs "$root")"
   if [[ "${GITHUB_EVENT_NAME:-}" == pull_request ]]; then
     node release.mjs preview "$archive"
   fi

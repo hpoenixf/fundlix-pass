@@ -64,6 +64,16 @@ elif sys.argv[1] == 'prepare':
     rid = re.search(r'[a-f0-9]{32}', result)[0]
     assert note in run(['show', rid], [password])
     assert note.encode() not in vault.read_bytes()
+    for text in ('x'*2049, '纸'*2730 + 'ab'):
+        assert text not in run(['replace', rid], [password, text])
+        assert text in run(['show', rid], [password])
+    before = vault.read_bytes()
+    for args in (['add'], ['replace', rid]):
+        run(args, [password, '纸'*2731], False)
+        assert before == vault.read_bytes()
+    run(['replace', rid], [password, note])
+    run(['backup', str(home / 'absent' / 'file')], [], False)
+    run(['share', '0'*32], [], False)
     run(['add'], [password, 'never-share-this-fixture'])
     assert rid in run(['search'], [password, '纸鸢'])
     assert '无法解密' in run(['list'], [other], False)
@@ -117,6 +127,7 @@ elif sys.argv[1] == 'cancel-pending':
     child.expect(':')
     child.sendline(password)
     child.expect('输入 SHARE 确认:')
+    assert rid in run(['list'], [password])
     run(['lock'], [])
     child.sendline('SHARE')
     child.expect(pexpect.EOF)
@@ -126,7 +137,8 @@ elif sys.argv[1] == 'share':
     rid = (home / 'test-id').read_text()
     args = ['share', rid, sys.argv[2]]
     run(args, [password, 'CANCEL'], False)
-    assert note in run(args, [password, 'SHARE'])
+    run(['share', rid[:8], sys.argv[2]], [password, 'CANCEL'], False)
+    assert note in run(['share', sys.argv[2]], [password, '1', 'SHARE'])
 elif sys.argv[1] == 'rotate':
     run(['rotate'], [password, other, other])
     assert note in run(['show', (home / 'test-id').read_text()], [other])

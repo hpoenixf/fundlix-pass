@@ -44,3 +44,12 @@ test('private input refuses pipes and rejects invalid arguments without copying 
     assert.match(run.stderr, message);
   }
 });
+
+test('explicit language overrides inherited locale', () => {
+  for (const [lang, expected] of [['en', /Linux local encrypted memory/], ['zh', /本机加密记忆/]]) {
+    const result = spawnSync(process.execPath, [join(import.meta.dirname, 'memory-cli.mjs'), '--help'],
+      { env: { LANG: 'en_US.UTF-8', FUNDLIX_PASS_LANG: lang }, encoding: 'utf8' });
+    assert.equal(result.status, 0);
+    assert.match(result.stdout, expected);
+  }
+});

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # GitHub-hosted Linux only. No OIDC, model session or personal profile.
 set -euo pipefail
+export FUNDLIX_PASS_LANG=zh
 cd "$(dirname "$0")"
 case "$1" in
   preview) test "$#" = 1 ;;

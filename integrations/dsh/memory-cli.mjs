@@ -1,46 +1,78 @@
 #!/usr/bin/env node
+import { msg } from '../../src/private/locale.mjs';
 import { spawnSync } from 'node:child_process';
-import { lstatSync, readFileSync } from 'node:fs';
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { accessSync, constants, statSync, lstatSync, readFileSync } from 'node:fs';
 import { check, commit, decode, encode, ensureNewVault, grantFor, Guidance, readBytes, token,
-  transaction, validateText, backupNew } from './vault.mjs';
-import { approve, keyctl, lock, revoke } from './private-session.mjs';
+  transaction, readTransaction, validateText, backupNew } from './vault.mjs';
+import { preflight, approve, keyctl, lock, revoke } from './private-session.mjs';
 
-const [action, id, code] = process.argv.slice(2);
+const [action, argument, last] = process.argv.slice(2);
+const interactive = action === 'share' && process.argv.length === 4;
+const id = interactive ? undefined : argument;
+const code = interactive ? argument : last;
+function line(prompt) {
+  const script = fileURLToPath(new URL('../../src/private/terminal.mjs', import.meta.url));
+  const result = spawnSync(process.execPath, [script, prompt], {
+    stdio: ['inherit', 'pipe', 'inherit'], timeout: 125000, maxBuffer: 16384
+  });
+  check(result.status === 0 && result.stdout.length, msg('输入已取消或无效。限单行 8192 字节，未写入。', 'Cancelled or invalid input. One line up to 8192 bytes. Nothing written.'));
+  try {
+    const value = new TextDecoder('utf8', { fatal: true, ignoreBOM: true }).decode(result.stdout);
+    check(!/[\p{Zl}\p{Zp}]/u.test(value));
+    return validateText(value);
+  } catch { throw new Guidance(msg('请输入有效的单行文字，未写入。', 'Enter valid single-line text. Nothing written.')); }
+  finally { result.stdout.fill(0); }
+}
+function selectRecord(records) {
+  if (id) {
+    const hits = [...records.keys()].filter(k => k.startsWith(id));
+    check(hits.length === 1, msg('记录 ID 不存在或不唯一，请输入更长的前缀。', 'Unknown or ambiguous record ID. Use a longer prefix.'));
+    return hits[0];
+  }
+  check(records.size, msg('库中还没有记录。', 'Vault is empty.'));
+  const options = [...records];
+  options.forEach(([, text], i) => console.log(String(i + 1), Array.from(text.split('\n')[0]).slice(0, 32).join('')));
+  const choice = ask(msg('选择记录序号:', 'Choose record number:'), true).toString();
+  check(/^[1-9][0-9]{0,2}$/.test(choice) && Number(choice) <= options.length, msg('无效序号，已取消。', 'Invalid selection. Cancelled.'));
+  return options[Number(choice) - 1][0];
+}
 const version = JSON.parse(readFileSync(new URL('./package.json', import.meta.url))).version;
 const usage = [
-  'fundlix-dsh-memory ' + version + ' · Linux 本机加密记忆',
-  '首次使用   doctor → init → add → list → backup FILE → verify-backup FILE',
-  '查阅编辑   search | show ID | replace ID | remove ID',
-  '口令恢复   rotate | restore FILE（只恢复到空环境）',
-  'DSH 分享   share ID CODE | revoke CODE | lock（仅当前内核会话）',
-  '已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。',
-  '示例   fundlix-dsh-memory doctor'
+  'fundlix-dsh-memory ' + version + msg(' · Linux 本机加密记忆', ' · Linux local encrypted memory'),
+  msg('首次使用   doctor → init → add → list → backup FILE → verify-backup FILE', 'Start   doctor → init → add → list → backup FILE → verify-backup FILE'),
+  msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
+  msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
+  msg('DSH 分享   share [ID] CODE | revoke CODE | lock（仅当前内核会话）', 'DSH   share [ID] CODE | revoke CODE | lock (current kernel session only)'),
+  msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
+  msg('示例   fundlix-dsh-memory doctor', 'Example   fundlix-dsh-memory doctor')
 ].join('\n');
-const terminal = '请在本机交互终端直接运行，勿使用管道、重定向或聊天输入口令。';
-const ringHelp = '请检查 keyutils 和 Linux 会话密钥环，确保与 DSH 在同一授权终端中运行。';
+const terminal = msg('请在本机交互终端直接运行，勿使用管道、重定向或聊天输入口令。', 'Use a local interactive terminal. No pipes, redirects or chat.');
+const ringHelp = msg('请检查 keyutils 和 Linux 会话密钥环，确保与 DSH 在同一授权终端中运行。', 'Check keyutils and use the same Linux session keyring as the DSH host.');
 
 function ask(label, visible = false) {
   const result = spawnSync('/usr/bin/systemd-ask-password',
     ['--timeout=120', '--emoji=no', '-n', '--echo=' + (visible ? 'yes' : 'no'), label],
     { stdio: ['inherit', 'pipe', 'inherit'], timeout: 125000, maxBuffer: 16384 });
   check(result.status === 0 && result.stdout.length,
-    '输入为空、超时或已取消。若没有出现提示，请运行 fundlix-dsh-memory doctor。');
+    msg('输入为空、超时或已取消。若没有出现提示，请运行 fundlix-dsh-memory doctor。', 'Empty, timed out or cancelled. If no prompt appeared, run fundlix-dsh-memory doctor.'));
   return result.stdout;
 }
 function password(label, confirm, fn) {
-  const pass = ask(label + ' (至少 16 字节):');
+  const pass = ask(label + msg(' (至少 16 字节):', ' (at least 16 bytes):'));
   try {
-    check(pass.length >= 16 && pass.length <= 1024, '口令长度须为 16 至 1024 字节。');
+    check(pass.length >= 16 && pass.length <= 1024, msg('口令长度须为 16 至 1024 字节。', 'Passphrase must be 16–1024 bytes.'));
     if (confirm) {
-      const again = ask('重复新口令:');
-      try { check(pass.equals(again), '两次输入的口令不一致，未写入。'); } finally { again.fill(0); }
+      const again = ask(msg('重复新口令:', 'Repeat new passphrase:'));
+      try { check(pass.equals(again), msg('两次输入的口令不一致，未写入。', 'Passphrases did not match. Nothing written.')); } finally { again.fill(0); }
     }
     return fn(pass);
   } finally { pass.fill(0); }
 }
 function unlock(bytes, pass) {
   try { return decode(bytes, pass); }
-  catch { throw new Guidance('无法解密。请核对相应口令和文件完整性，保留原件。'); }
+  catch { throw new Guidance(msg('无法解密。请核对相应口令和文件完整性，保留原件。', 'Cannot decrypt. Check the passphrase and file integrity. Keep the original.')); }
 }
 function seal(records, pass) {
   const bytes = encode(records, pass);
@@ -49,7 +81,7 @@ function seal(records, pass) {
   return bytes;
 }
 function confirm(word) {
-  check(ask('输入 ' + word + ' 确认:', true).toString() === word, '已取消，未执行该操作。');
+  check(ask(msg('输入 ', 'Type ') + word + msg(' 确认:', ' to confirm:'), true).toString() === word, msg('已取消，未执行该操作。', 'Cancelled. No action taken.'));
 }
 // No vault access, TTY prompt, key enumeration or forwarding of probe output.
 function doctor() {
@@ -57,87 +89,87 @@ function doctor() {
   const linux = process.platform === 'linux';
   const [major, minor] = process.versions.node.split('.').map(Number);
   const checks = [
-    ['Linux', linux, '仅支持 Linux 本地文件系统。macOS 和 Windows 暂无原生支持。'],
-    ['Node.js 24.24+ (<25)', major === 24 && minor >= 24, '请切换到已验证的 Node.js 24.24.0。'],
-    ['flock', linux && probe('/usr/bin/flock', ['--version']), '请安装 util-linux。'],
+    ['Linux', linux, msg('仅支持 Linux 本地文件系统。macOS 和 Windows 暂无原生支持。', 'Linux local filesystems only. No native macOS or Windows support.')],
+    ['Node.js 24.24+ (<25)', major === 24 && minor >= 24, msg('请切换到已验证的 Node.js 24.24.0。', 'Use the tested Node.js 24.24.0 runtime.')],
+    ['flock', linux && probe('/usr/bin/flock', ['--version']), msg('请安装 util-linux。', 'Install util-linux.')],
     ['systemd-ask-password', linux && probe('/usr/bin/systemd-ask-password',
-      ['--timeout=120', '--emoji=no', '-n', '--echo=no', '--version']), '请检查 systemd 口令工具及选项支持。']
+      ['--timeout=120', '--emoji=no', '-n', '--echo=no', '--version']), msg('请检查 systemd 口令工具及选项支持。', 'Check systemd-ask-password and its options.')]
   ];
   console.log('fundlix-dsh-memory ' + version + ' · ' + process.platform + ' · Node ' + process.version);
   for (const [name, ok, hint] of checks) console.log(name, ok ? 'OK' : 'unavailable · ' + hint);
   const visible = linux && probe(keyctl, ['describe', '@s']);
-  console.log('DSH session keyring (optional)', visible ? 'visible · 尚未验证写入权限。' : 'unavailable · 单独使用加密库无需密钥环。');
+  console.log('DSH session keyring (optional)', visible ? msg('visible · 尚未验证写入权限。', 'visible · write access untested.') : msg('unavailable · 单独使用加密库无需密钥环。', 'unavailable · sharing disabled. '));
   if (linux && !visible) console.log(ringHelp);
   if (!checks.every(([, ok]) => ok)) process.exitCode = 1;
-  else console.log('本机工具齐备。首次运行 fundlix-dsh-memory init，已有库请用 fundlix-dsh-memory list。');
+  else console.log(msg('本机工具齐备。首次运行 fundlix-dsh-memory init，已有库请用 fundlix-dsh-memory list。', 'Local tools ready. Run fundlix-dsh-memory init for a new vault or fundlix-dsh-memory list for an existing vault.'));
 }
 function read(backup = false) {
   try { return readBytes(backup ? id : undefined); }
   catch (err) {
     if (err.code !== 'ENOENT') throw err;
-    throw new Guidance(backup ? '找不到备份文件。请核对文件位置。' :
-      '未找到私人库。首次使用请运行 fundlix-dsh-memory init，已有库请先核对当前系统账号和主目录。');
+    throw new Guidance(backup ? msg('找不到备份文件。请核对文件位置。', 'Backup not found. Check its location.') :
+      msg('未找到私人库。首次使用请运行 fundlix-dsh-memory init，已有库请先核对当前系统账号和主目录。', 'Vault not found. Check your account and home directory before using fundlix-dsh-memory init.'));
   }
 }
 function withBackup(fn) {
   const bytes = read(true);
-  password('备份口令', false, pass => fn(unlock(bytes, pass).records, pass));
+  password(msg('备份口令', 'Backup passphrase'), false, pass => fn(unlock(bytes, pass).records, pass));
 }
 function create(records, previous) {
-  password('新库口令', true, pass => {
-    check(!previous || !pass.equals(previous), '库口令须与备份口令不同。');
+  password(msg('新库口令', 'New vault passphrase'), true, pass => {
+    check(!previous || !pass.equals(previous), msg('库口令须与备份口令不同。', 'Choose a vault passphrase different from the backup passphrase.'));
     commit(seal(records, pass), true);
   });
-  console.error(previous ? '已恢复，请用 list 和 show ID 核对记录。' :
-    '私人库已创建。运行 fundlix-dsh-memory add，先试一条可重新创建的低敏文字。');
+  console.error(previous ? msg('已恢复，请用 list 和 show ID 核对记录。', 'Restored. Check records with list and show ID.') :
+    msg('私人库已创建。运行 fundlix-dsh-memory add，先试一条可重新创建的低敏文字。', 'Vault created. Try fundlix-dsh-memory add with a low-sensitivity, reproducible example.'));
 }
 function manage() {
   if (action === 'init' || action === 'restore') {
     ensureNewVault();
     if (action === 'restore') return withBackup(create);
-    console.error('请单独保管新口令。遗失口令且没有可用备份时无法恢复。输入不会回显。');
+    console.error(msg('请单独保管新口令。遗失口令且没有可用备份时无法恢复。输入不会回显。', 'Keep your passphrase separately. Without it or a usable backup, recovery is impossible. Input is hidden.'));
     return create(new Map());
   }
-  if (action === 'backup') check(!lstatSync(id, { throwIfNoEntry: false }), '备份目标已存在，请换用新文件名。');
+  if (action === 'backup') check(!lstatSync(id, { throwIfNoEntry: false }), msg('备份目标已存在，请换用新文件名。', 'Backup exists. Choose a new filename.'));
   const bytes = read();
-  password('私人库口令', false, pass => {
+  password(msg('私人库口令', 'Vault passphrase'), false, pass => {
     const { records, keys } = unlock(bytes, pass);
     if (action === 'list' || action === 'search') {
-      const query = action === 'search' ? ask('输入关键词（不回显）:').toString().toLowerCase() : '';
+      const query = action === 'search' ? line(msg('输入关键词（不回显）:', 'Keyword (hidden):')).toLowerCase() : '';
       let found = false;
       for (const [key, value] of records) {
         if (!value.toLowerCase().includes(query)) continue;
         console.log(key, Array.from(value.split('\n')[0]).slice(0, 32).join(''));
         found = true;
       }
-      if (!found) console.error(records.size ? '未找到匹配记录。' : '库中还没有记录。运行 fundlix-dsh-memory add 添加一条。');
+      if (!found) console.error(records.size ? msg('未找到匹配记录。', 'No matching records.') : msg('库中还没有记录。运行 fundlix-dsh-memory add 添加一条。', 'Empty vault. Run fundlix-dsh-memory add.'));
       return;
     }
     if (action === 'backup' || action === 'rotate') {
       const backup = action === 'backup';
-      password(backup ? '独立备份口令' : '新库口令', true, next => {
-        check(!next.equals(pass), '请使用不同于当前库口令的新口令。');
+      password(backup ? msg('独立备份口令', 'Separate backup passphrase') : msg('新库口令', 'New vault passphrase'), true, next => {
+        check(!next.equals(pass), msg('请使用不同于当前库口令的新口令。', 'Choose a different passphrase.'));
         const copy = seal(records, next);
         if (backup) {
           backupNew(id, copy);
-          console.error('已写入备份。请用 fundlix-dsh-memory verify-backup FILE 核对，另存备份口令。');
+          console.error(msg('已写入备份。请用 fundlix-dsh-memory verify-backup FILE 核对，另存备份口令。', 'Backup saved. Run fundlix-dsh-memory verify-backup FILE and keep the backup passphrase separately.'));
         } else {
           commit(copy, false);
-          console.error('已更换库口令。旧备份仍使用各自的备份口令。');
+          console.error(msg('已更换库口令。旧备份仍使用各自的备份口令。', 'Vault passphrase changed. Existing backups retain their original passphrases.'));
         }
       });
       return;
     }
-    const key = action === 'add' ? token() : id;
-    if (action !== 'add') check(records.has(key), '未找到该记录。请用 list 核对记录 ID。');
+    const key = action === 'add' ? token() : action === 'share' ? selectRecord(records) : id;
+    if (action !== 'add') check(records.has(key), msg('未找到该记录。请用 list 核对记录 ID。', 'Record not found. Check the ID with list.'));
     if (action === 'show') { console.log(records.get(key)); return; }
     if (action === 'share') {
-      console.log('即将授权 DSH 将以下原文发往模型。日志和历史副本无法撤回。');
+      console.log(msg('即将授权 DSH 将以下原文发往模型。日志和历史副本无法撤回。', 'DSH may send the following text to the model. Logs and previous copies cannot be recalled.'));
       console.log(JSON.stringify(records.get(key)));
-      console.log('仅在核对当前会话的请求码后继续:', code);
+      console.log(msg('仅在核对当前会话的请求码后继续:', 'Verify this request code against the current session before continuing:'), code);
       confirm('SHARE');
       approve(code, grantFor(bytes, keys, key));
-      console.error('已批准。请在 5 分钟内回到原会话执行 /pass select。');
+      console.error(msg('已批准。请在 5 分钟内回到原会话执行 /pass select。', 'Approved. Run /pass select in the original session within five minutes.'));
       return;
     }
     if (action === 'remove') {
@@ -145,15 +177,12 @@ function manage() {
       records.delete(key);
     } else {
       check(action === 'add' || action === 'replace');
-      check(action !== 'add' || records.size < 128, '私人库已达 128 条。请先备份，再整理已有记录。');
-      const input = ask('输入一条私人记忆（单行，不回显）:');
-      try { records.set(key, validateText(new TextDecoder('utf8', { fatal: true }).decode(input))); }
-      catch { throw new Guidance('请输入单行有效文字，最多 8192 字节，不能只含空白或包含控制字符。'); }
-      finally { input.fill(0); }
+      check(action !== 'add' || records.size < 128, msg('私人库已达 128 条。请先备份，再整理已有记录。', 'Vault full (128 records). Back up before removing any.'));
+      records.set(key, line(msg('输入一条私人记忆（单行，不回显）:', 'Private memory (one line, hidden):')));
     }
     commit(seal(records, pass), false);
     console.log(key);
-    if (action === 'add' && records.size === 1) console.error('请用 list 核对首条记录，并用 backup FILE 创建独立加密备份。');
+    if (action === 'add' && records.size === 1) console.error(msg('请用 list 核对首条记录，并用 backup FILE 创建独立加密备份。', 'Check your first record with list and create an independent backup with backup FILE.'));
   });
 }
 
@@ -163,25 +192,36 @@ function main() {
   if (action === 'doctor' && process.argv.length === 3) return doctor();
   const nargs = { init: 0, list: 0, search: 0, add: 0, show: 1, replace: 1, remove: 1, rotate: 0,
     'verify-backup': 1, backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };
-  check(Object.hasOwn(nargs, action) && process.argv.length === 3 + nargs[action],
-    '命令或参数有误。运行 fundlix-dsh-memory --help 查看用法。');
+  check(Object.hasOwn(nargs, action) && (interactive || process.argv.length === 3 + nargs[action]),
+    msg('命令或参数有误。运行 fundlix-dsh-memory --help 查看用法。', 'Invalid arguments. Run fundlix-dsh-memory --help.'));
   const valid = value => /^[a-f0-9]{32}$/.test(value);
-  if (['show', 'replace', 'remove', 'share'].includes(action)) check(valid(id), '记录 ID 须为 list 显示的 32 位小写十六进制值。');
-  if (action === 'share' || action === 'revoke') check(valid(action === 'share' ? code : id), '请核对 /pass request 给出的完整请求码。');
+  if (action === 'share' && !interactive) check(/^[a-f0-9]{6,32}$/.test(id), msg('记录 ID 需要 6 至 32 位小写十六进制字符。', 'Record ID requires 6–32 lowercase hex characters.'));
+  if (['show', 'replace', 'remove'].includes(action)) check(valid(id), msg('记录 ID 须为 list 显示的 32 位小写十六进制值。', 'Use the full 32-character lowercase hex ID from list.'));
+  if (action === 'share' || action === 'revoke') check(valid(action === 'share' ? code : id), msg('请核对 /pass request 给出的完整请求码。', 'Check the full request code from /pass request.'));
   check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY, terminal);
-  check(process.platform === 'linux', '仅支持 Linux。请运行 fundlix-dsh-memory doctor。');
-  if (action === 'verify-backup') withBackup(records => console.log('备份可解密，记录数 ' + records.size));
+  check(process.platform === 'linux', msg('仅支持 Linux。请运行 fundlix-dsh-memory doctor。', 'Linux only. Run fundlix-dsh-memory doctor.'));
+  if (action === 'verify-backup') withBackup(records => console.log(msg('备份可解密，记录数 ', 'Backup readable. Record count ') + records.size));
   else if (action === 'lock') lock();
-  else if (action === 'revoke') check(revoke(id), '未找到可撤销的请求或授权，可能已过期。' + ringHelp);
-  else transaction(manage);
+  else if (action === 'revoke') check(revoke(id), msg('未找到可撤销的请求或授权，可能已过期。', 'No pending request or grant found. It may have expired. ') + ringHelp);
+  else {
+    if (action === 'share') preflight(code);
+    if (action === 'backup') {
+      try {
+        check(statSync(dirname(id)).isDirectory());
+        accessSync(dirname(id), constants.W_OK | constants.X_OK);
+      } catch { throw new Guidance(msg('备份目录不存在或不可写，请先选择本机 POSIX 目录。', 'Backup directory missing or not writable. Use a local POSIX directory.')); }
+    }
+    if (['list', 'show', 'search', 'backup', 'share'].includes(action)) readTransaction(manage);
+    else transaction(manage);
+  }
   console.error('OK');
 }
 try { main(); }
 catch (err) {
   if (err instanceof Guidance) console.error(err.message);
-  else if (['lock', 'revoke', 'share'].includes(action)) console.error('无法确认授权或撤销。请核对请求码及时限。' + ringHelp);
-  else if (err.code === 'EEXIST') console.error('目标已存在，未覆盖。请检查现有文件。');
-  else if (['EACCES', 'EPERM', 'ELOOP'].includes(err.code)) console.error('访问受限。请核对文件所有者、权限和符号链接。');
-  else console.error('未能确认完成。请检查目录、磁盘空间和文件系统。写入失败后先核对库或备份。');
+  else if (['lock', 'revoke', 'share'].includes(action)) console.error(msg('无法确认授权或撤销。请核对请求码及时限。', 'Cannot confirm authorization or revocation. Check the code and timeout. ') + ringHelp);
+  else if (err.code === 'EEXIST') console.error(msg('目标已存在，未覆盖。请检查现有文件。', 'Destination exists. Nothing overwritten.'));
+  else if (['EACCES', 'EPERM', 'ELOOP'].includes(err.code)) console.error(msg('访问受限。请核对文件所有者、权限和符号链接。', 'Access denied. Check ownership, permissions and symbolic links.'));
+  else console.error(msg('未能确认完成。请检查目录、磁盘空间和文件系统。写入失败后先核对库或备份。', 'Could not confirm completion. Check the directory, space and filesystem, then verify vault or backup.'));
   process.exitCode = 1;
 }

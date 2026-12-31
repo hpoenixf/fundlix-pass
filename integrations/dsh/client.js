@@ -8,6 +8,7 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       const listeners = new Set();
+      const zh = navigator.language.toLowerCase().startsWith('zh');
       ctx.on('command/executed', (sessionId, name, result) => {
         if (name !== 'pass' || !sessionId || typeof result?.text !== 'string') return;
         for (const receive of listeners) receive(sessionId, result);
@@ -35,17 +36,18 @@ window.__ModuleLoader__.load({
             boxSizing: 'border-box', width: 'calc(100% - 2 * var(--dsh-composer-side-clearance, 16px))',
             maxWidth: 'var(--dsh-composer-card-max-width, 720px)', margin: '0 auto 8px',
             padding: '10px 14px', borderRadius: 'var(--dsw-radius-md, 12px)',
-            background: 'var(--dsw-alias-interactive-bg-hover)', color: 'var(--dsw-alias-label-primary)',
+            background: 'var(--dsw-alias-interactive-bg-hover, Canvas)', color: 'var(--dsw-alias-label-primary, CanvasText)',
             fontSize: '14px', lineHeight: 1.6
           }
         },
+        h('header', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
+        h('strong', null, reply.error ? (zh ? 'Pass · 未完成' : 'Pass · Incomplete') : 'Pass'),
         h('button', {
-          type: 'button', onClick: () => setReply(null), 'aria-label': '隐藏 Pass 提示',
-          title: '仅隐藏提示。要停止分享，请执行 /pass clear。',
-          style: { float: 'right', cursor: 'pointer', color: 'var(--dsw-alias-label-secondary)',
+          type: 'button', onClick: () => setReply(null), 'aria-label': zh ? '隐藏 Pass 提示' : 'Hide Pass message',
+          title: zh ? '仅隐藏提示。要停止分享，请执行 /pass clear。' : 'Hide only. Use /pass clear to stop sharing.',
+          style: { cursor: 'pointer', color: 'var(--dsw-alias-label-secondary, CanvasText)',
             border: 0, background: 'transparent', fontSize: '13px', padding: '2px 4px' }
-        }, '隐藏'),
-        h('strong', null, reply.error ? 'Pass · 未完成' : 'Pass'),
+        }, zh ? '隐藏' : 'Hide')),
         h('div', {
           role: reply.error ? 'alert' : 'status',
           style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text',

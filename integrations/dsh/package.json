@@ -1,12 +1,12 @@
 {
   "name": "@fundlix/dsh-pass",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Encrypted local memories with per-session consent for DeepSeek Harness",
   "license": "MIT",
   "type": "module",
   "main": "./index.mjs",
   "exports": { ".": "./index.mjs", "./client": "./client.js", "./*": "./*" },
-  "files": ["index.mjs", "client.js", "cordis.patch.yml", "demo.mjs", "fixture.mjs", "notes.mjs", "note-cli.mjs", "local.mjs", "vault.mjs", "memory-cli.mjs", "private-session.mjs"],
+  "files": ["index.mjs", "client.js", "cordis.patch.yml", "demo.mjs", "fixture.mjs", "notes.mjs", "note-cli.mjs", "local.mjs", "vault.mjs", "private", "memory-cli.mjs", "private-session.mjs"],
   "bin": { "fundlix-dsh-memory": "./memory-cli.mjs", "fundlix-dsh-note": "./note-cli.mjs", "fundlix-dsh-demo": "./demo.mjs" },
   "repository": {
     "type": "git",
