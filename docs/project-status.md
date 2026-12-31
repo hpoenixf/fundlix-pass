@@ -25,7 +25,7 @@ tests. See [installed and local package qualification](mcp-stdio.md) and the
 | Path / 路径 | Evidence / 边界 |
 | --- | --- |
 | Ordinary memories, ledger records, policies and references | Synthetic typed, versioned records and explicit local export/import. [Core contract](records-and-sync.md). |
-| Cross-assistant memory | Read-only synthetic conversation extraction preview, explicit selected memory briefing and opt-in one-record stdio MCP. Manual handoff only; no vendor integration or automatic sync. [Conversation contract](conversation-import.md), [MCP](mcp-stdio.md). |
+| Cross-assistant memory | Read-only synthetic conversation extraction preview, explicit selected memory briefing and opt-in one-record stdio MCP. Manual handoff in the published package. Separate [DSH source experiment](../integrations/dsh/README.md), no automatic sync. [Conversation contract](conversation-import.md), [MCP](mcp-stdio.md). |
 | Current source experiments | Source-only selected original-byte and conversation retention, protected fixture key lifecycle, verified original-to-fact link recovery, selected archive metadata; task handoff is now a synthetic unpublished SDK/CLI candidate. These experiments remain separate from the initial published alpha and are not real-data security qualification. See the roadmap links below. |
 | Production and private files | No qualified production vault, real personal-data mode, hosted sync, actual OCR or end-to-end Agent integration. |
 

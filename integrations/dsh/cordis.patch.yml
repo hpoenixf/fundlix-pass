@@ -1,0 +1,3 @@
+- insert:
+    - id: fundlix-pass
+      name: '@fundlix/dsh-pass'
