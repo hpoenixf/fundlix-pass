@@ -30,25 +30,33 @@ npm install --prefix "$root/consumer" --ignore-scripts --no-audit --no-fund "$ar
 demo=$(TMPDIR="$root" "$root/consumer/node_modules/.bin/fundlix-dsh-demo")
 node -e 'console.log(JSON.stringify([{insert:[{id:"pass-smoke", name:process.cwd()+"/smoke.mjs"}]}]))' >"$root/smoke.yml"
 dsh plugin --profile web add "$archive"
-# Only this test combines the live MCP and pinned native paths.
-touch "$root/host.log"
-FUNDLIX_PASS_DSH="$(cat "$demo/selection.json")" \
-  dsh web --patch "$demo/mcp.yml" --patch "$root/smoke.yml" \
-  --no-open --port 0 >"$root/host.log" 2>&1 &
-pid=$!
-for ((i=0; i<60; i++)); do
-  if grep -q PASS_DSH_SMOKE_OK "$root/host.log"; then
-    stop_host
-    dsh plugin --profile web remove @fundlix/dsh-pass
-    dsh web --dump-config >"$root/after.yml"
-    if grep -q '@fundlix/dsh-pass' "$root/after.yml"; then exit 1; fi
-    echo 'PASS_DSH_SMOKE_OK (including bundle removal)'
-    exit 0
-  fi
-  if grep -q PASS_DSH_SMOKE_FAILED "$root/host.log" || ! kill -0 "$pid" 2>/dev/null; then break; fi
-  sleep 1
-done
-# Never print the web login URL from the host log.
-echo 'DSH probe failed or timed out. Check DSH version and run the manual probe.' >&2
-grep -m1 'PASS_DSH_SMOKE_FAILED' "$root/host.log" >&2 || true
-exit 1
+unset FUNDLIX_PASS_NOTE FUNDLIX_PASS_DSH
+probe() {
+  : >"$root/host.log"
+  "$@" --patch "$root/smoke.yml" --no-open --port 0 >"$root/host.log" 2>&1 &
+  pid=$!
+  for ((i=0; i<60; i++)); do
+    if grep -q PASS_DSH_SMOKE_OK "$root/host.log"; then
+      stop_host
+      return 0
+    fi
+    if grep -q PASS_DSH_SMOKE_FAILED "$root/host.log" || ! kill -0 "$pid" 2>/dev/null; then break; fi
+    sleep 1
+  done
+  echo 'DSH probe failed or timed out.' >&2
+  grep -m1 'PASS_DSH_SMOKE_FAILED' "$root/host.log" >&2 || true
+  exit 1
+}
+probe env FUNDLIX_PASS_DSH="$(cat "$demo/selection.json")" dsh web --patch "$demo/mcp.yml"
+echo 'Synthetic MCP + bundle OK'
+mkdir "$root/home-user"
+note="$root/consumer/node_modules/.bin/fundlix-dsh-note"
+echo '使用简体中文，先给结论。' | HOME="$root/home-user" "$note" save work
+echo 'unselected' | HOME="$root/home-user" "$note" save second
+probe env HOME="$root/home-user" FUNDLIX_PASS_NOTE=work DSH_NOTE_TEST_BIN="$note" dsh web
+HOME="$root/home-user" "$note" remove work
+echo 'Local note + isolated sessions + replacement OK'
+dsh plugin --profile web remove @fundlix/dsh-pass
+dsh web --dump-config >"$root/after.yml"
+if grep -q '@fundlix/dsh-pass' "$root/after.yml"; then exit 1; fi
+echo 'PASS_DSH_SMOKE_OK (including bundle removal)'

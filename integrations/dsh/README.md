@@ -1,15 +1,51 @@
 # Fundlix Pass × DeepSeek Harness
 
-仅用于虚构数据的本地只读实验。仅适用于 Linux、Node.js 24.24.0 与 DSH Web 0.4.0-rc.2。请从
-[源码目录](https://github.com/hpoenixf/fundlix-pass/tree/main/integrations/dsh)
-运行下列命令。不要使用真实记忆、对话、账单、凭证或个人资料。演示密钥可公开推导。
+## 日常使用：带入一条自己的工作偏好
 
-## 从首发候选包体验
+适用 Linux、Node.js 24.24.0、DSH Web 0.4.0-rc.2。在可信的单用户本机使用。
+本地便签以**明文**保存在 `~/.fundlix-dsh-notes/`。只写你愿意公开并发送给模型的文字，例如语言、技术栈、回答格式或公开项目约定。
+不要放私人对话、公司内部信息、账号、密钥、账单、保单或身份资料。程序不检测敏感信息。
+本地偏好独立于合成数据保险库，不会经过演示密钥、MCP、自动同步或后台提取。
+
+在空目录放入已验证的插件压缩包。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
+
+```bash
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.2.tgz"
+npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
+export PATH="$PWD/node_modules/.bin:$PATH"
+export DSH_HOME="$PWD/.dsh-pass-profile"
+dsh plugin --profile web add "$archive"
+printf '%s\n' '用简体中文，先给结论。代码示例优先 TypeScript，附最小测试。' | fundlix-dsh-note save work
+unset FUNDLIX_PASS_DSH
+FUNDLIX_PASS_NOTE=work dsh web --no-open --port 0
+```
+
+1. 打开终端给出的本地网址。在会话里输入 `/pass preview`，检查即将分享的原文。预览不会把内容放进模型上下文，宿主日志仍可能记录命令结果。
+2. 输入 `/pass select`，随后正常提问。只有当前会话后续组装的用户上下文会附带这条偏好，模型可能不采纳。宿主关闭可选运行时上下文时不会附带。用 `/pass status` 检查授权。
+3. 输入 `/pass clear` 停止继续附带。预览起 30 分钟后、重新预览、原文变更、删除、读取失败或重启时都须重新选择。**既有消息、日志、已组装请求和服务商副本不会被清除**。若要避免旧消息继续影响回答，请另开新会话。
+
+### 管理和迁移
+
+每个别名对应一行非敏感文字，含换行输入最多 2048 字节，别名用小写字母开头，后续可带数字和短横线，最长 32 位。
+在配置好上述 PATH 的同一系统账号下运行。也可直接执行 `fundlix-dsh-note save work` 输入一行，回车后按 Ctrl+D。
+
+```bash
+fundlix-dsh-note show work
+printf '%s\n' '请优先给出最小可运行示例。' | fundlix-dsh-note replace work
+fundlix-dsh-note show work | fundlix-dsh-note save writing
+fundlix-dsh-note remove writing
+```
+
+`save` 拒绝覆盖。修改后重新预览和选择。通过 `show` 可以手动带到其他助手。换别名需重启并指定新的 `FUNDLIX_PASS_NOTE`。
+退出后可用 `dsh plugin --profile web remove @fundlix/dsh-pass` 卸载，另用 `fundlix-dsh-note remove work` 删除本地文件。
+卸载不会删除便签。同一系统账号下的其他程序、插件及有文件权限的工具仍可读取这些明文，不能依赖会话开关隔离它们。请保持可信本地主目录、单写入者，避免共享主机和同步盘。目录 0700、文件 0600，无加密、恢复或安全擦除承诺。
+
+## 可选：虚构记忆演示（请用另一个终端）
 
 在空目录中放入经过核验的本地压缩包，使用与下文相同版本的 dsh。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.1.tgz"
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.2.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 demo=$(./node_modules/.bin/fundlix-dsh-demo)
 export DSH_HOME="$demo/home"
@@ -33,11 +69,11 @@ npm test
 bash verify.sh
 ```
 
-看到 `PASS_DSH_SMOKE_OK (including bundle removal)` 即通过。脚本会创建临时 DSH_HOME，安装本地 tarball，启动回环地址的 Web 宿主，调用发现的 MCP 工具并尝试越权传参，在两个新会话里执行命令、检查上下文，停机卸载并检查配置。不会调用模型，也不覆盖个人配置。若超时，可按下文手动启动 P1，附加 `--patch "$demo/mcp.yml"` 检查 MCP 启动日志。不要分享包含登录链接的宿主日志。只有测试同时启用两个入口。
+看到 `PASS_DSH_SMOKE_OK (including bundle removal)` 即通过。脚本会创建临时 DSH_HOME，安装本地 tarball，启动回环地址的 Web 宿主，调用发现的 MCP 工具并尝试越权传参，在两个新会话里执行命令、检查上下文，再以独立 HOME 重启宿主验证本地偏好、替换失效和隔离，最后卸载并检查配置。不会调用模型，也不覆盖个人配置。若超时，可按下文手动启动 P1，附加 `--patch "$demo/mcp.yml"` 检查 MCP 启动日志。不要分享包含登录链接的宿主日志。只有测试同时启用两个入口。
 
 ## 手动试用
 
-在上一步的源码终端创建一次性资料库。示例使用已发布的 @fundlix/pass@0.1.0-alpha.1，写入纸鸢和云朵两条虚构记忆，只选择纸鸢。以下两个入口任选一个。
+以下仅针对原有合成模式。不要导入真实资料。演示密钥可公开推导。在上一步的源码终端创建一次性资料库。示例使用已发布的 @fundlix/pass@0.1.0-alpha.1，写入纸鸢和云朵两条虚构记忆，只选择纸鸢。以下两个入口任选一个。
 
 ```bash
 demo=$(node demo.mjs)
