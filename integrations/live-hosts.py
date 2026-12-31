@@ -96,6 +96,8 @@ def check_codex(home, env, provider):
             args.append(thread)
         result = run([*args,prompt])
         print('Codex',prompt.split()[1], 'exit', result.returncode, 'provider calls', len(seen))
+        if result.returncode:
+            print(re.sub('[a-f0-9-]{24,}', '[id]', result.stdout[-600:]))
         if 'error' in result.stdout.lower():
             print('Codex event types', re.findall(r'"type":"([a-z_.]+)"', result.stdout)[-12:])
         return result.stdout
@@ -104,6 +106,8 @@ def check_codex(home, env, provider):
     code = re.search('share ([0-9a-f]{32})',first)
     if not thread or not code:
         print('Codex control diagnostics',re.sub('[a-f0-9-]{24,}', '[id]',first[-1000:]))
+    if not code:
+        print('Non-JSON visibility', 'share ' in run(['exec','--dangerously-bypass-hook-trust','--skip-git-repo-check','pass request']).stdout)
     assert thread and code and not seen
     approve(env, code[1])
     read = 'pass read ' + code[1]
