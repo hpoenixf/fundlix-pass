@@ -6,7 +6,11 @@ from pathlib import Path
 import pexpect
 
 home = Path.home()
-assert home.name == ('upgrade' if sys.argv[1] == 'upgrade' else 'test-private') and home.parent == Path(os.environ['DSH_HOME']).parent
+assert home.parent == Path(os.environ['DSH_HOME']).parent
+if sys.argv[1] == 'upgrade':
+    assert sys.argv[2] in ('alpha', 'stable') and home.name == 'upgrade-' + sys.argv[2]
+else:
+    assert home.name == 'test-private'
 binary = str(home.parent / 'consumer/node_modules/.bin/fundlix-dsh-memory')
 vault = home / '.fundlix-private/vault'
 password = 'only-a-test-password'
@@ -30,7 +34,7 @@ def run(args, inputs, ok=True):
 
 if sys.argv[1] == 'upgrade':
     current = binary
-    binary = str(home.parent / 'legacy/node_modules/.bin/fundlix-dsh-memory')
+    binary = str(home.parent / ('legacy-' + sys.argv[2]) / 'node_modules/.bin/fundlix-dsh-memory')
     run(['init'], [password, password])
     rid = re.search(r'[a-f0-9]{32}', run(['add'], [password, note]))[0]
     copy = str(home / 'snapshot')
@@ -47,25 +51,36 @@ if sys.argv[1] == 'upgrade':
     assert note in run(['show', rid], [other])
 elif sys.argv[1] == 'prepare':
     assert not vault.exists()
-    run(['init'], [password, password])
+    assert '未找到私人库' in run(['list'], [], False)
+    assert '长度' in run(['init'], ['short'], False)
+    assert '不一致' in run(['init'], [password, other], False)
+    assert not vault.exists()
+    assert 'fundlix-dsh-memory add' in run(['init'], [password, password])
+    assert '已存在' in run(['init'], [], False)
+    assert '库中还没有记录' in run(['list'], [password])
     result = run(['add'], [password, note])
+    assert 'backup FILE' in result
     assert note not in result
     rid = re.search(r'[a-f0-9]{32}', result)[0]
     assert note in run(['show', rid], [password])
     assert note.encode() not in vault.read_bytes()
     run(['add'], [password, 'never-share-this-fixture'])
     assert rid in run(['search'], [password, '纸鸢'])
-    run(['list'], [other], False)
+    assert '无法解密' in run(['list'], [other], False)
+    missing = str(home / 'private-filename-marker')
+    failure = run(['verify-backup', missing], [], False)
+    assert '找不到备份' in failure and 'private-filename-marker' not in failure
     run(['backup', str(home / 'copy')], [password, backup, backup])
     copy = home / 'copy'
     original = copy.read_bytes()
-    run(['backup', str(copy)], [password, backup, backup], False)
+    assert '已存在' in run(['backup', str(copy)], [], False)
     assert original == copy.read_bytes()
     snapshot = vault.read_bytes()
     report = run(['verify-backup', str(copy)], [backup])
     assert '记录数 2' in report and note not in report and rid not in report
     run(['verify-backup', str(copy)], [password], False)
-    run(['share', rid, 'invalid-code'], [], False)
+    failure = run(['share', rid, 'invalid-code'], [], False)
+    assert '请求码' in failure and rid not in failure and 'invalid-code' not in failure
     assert original == copy.read_bytes() and snapshot == vault.read_bytes()
     before = vault.read_bytes()
     run(['rotate'], [password, other, password], False)
@@ -79,7 +94,7 @@ elif sys.argv[1] == 'prepare':
     run(['remove', rid], [other, 'REMOVE'])
     run(['show', rid], [other], False)
     before = vault.read_bytes()
-    run(['restore', str(copy)], [backup, password, password], False)
+    assert '已存在' in run(['restore', str(copy)], [], False)
     assert before == vault.read_bytes()
     vault.rename(home / 'detached')
     run(['restore', str(copy)], [other], False)
@@ -112,14 +127,18 @@ elif sys.argv[1] == 'share':
     args = ['share', rid, sys.argv[2]]
     run(args, [password, 'CANCEL'], False)
     assert note in run(args, [password, 'SHARE'])
+elif sys.argv[1] == 'rotate':
+    run(['rotate'], [password, other, other])
+    assert note in run(['show', (home / 'test-id').read_text()], [other])
+elif sys.argv[1] == 'lock':
+    run(['lock'], [])
 elif sys.argv[1] == 'revoke':
     # A writer waiting for a password must not block emergency revocation.
     writer = pexpect.spawn(binary, ['add'], timeout=10, encoding='utf8')
     try:
         writer.expect(':')
-        run(['list'], [], False)
+        assert '操作正在进行中' in run(['list'], [], False)
         run(['revoke', sys.argv[2]], [])
-        run(['lock'], [])
     finally:
         writer.close(force=True)
     assert '测试用记忆' in run(['list'], [password])

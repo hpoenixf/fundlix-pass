@@ -70,11 +70,12 @@ test('consumer tolerates lagging latest, exact endpoint, transient failure and C
     if (sleeps.length === 0) return registry('1.9.2')(u, opts);
     if (sleeps.length === 1 && u !== url) return registry('1.9.2')(u, opts);
     if (sleeps.length === 2) return new Response('', { status: 503 });
-    if (sleeps.length === 3 && u.endsWith('.tgz')) return new Response('', { status: 404 });
+    if (sleeps.length === 3) return registry(target, { [target]: undefined })(u, opts);
+    if (sleeps.length === 4 && u.endsWith('.tgz')) return new Response('', { status: 404 });
     return registry()(u, opts);
   };
   assert.deepEqual(await download(target, sha, request, ms => sleeps.push(ms)), bytes);
-  assert.deepEqual(sleeps, [5000, 10000, 20000, 30000]);
+  assert.deepEqual(sleeps, [5000, 10000, 20000, 30000, 60000]);
 });
 test('consumer stops on wrong bytes, integrity or permission and bounds propagation waits', async () => {
   const fail = () => assert.fail('must not retry');

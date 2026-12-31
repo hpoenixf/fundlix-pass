@@ -14,7 +14,11 @@
 - **让资料可携带。** 明确选择合成记录导入导出，保留来源和版本。
 - **保持独立。** 零第三方运行时依赖，不需要模型 API、云账号或 Fundlix Agent。
 
-> **实验 alpha，仅限合成数据。** 不得输入真实姓名、私人记忆或对话、
+**要在 DeepSeek Harness 里用记忆？** 参阅[独立 DSH 插件安装教程](../integrations/dsh/README.md)。
+Linux 上可单独加密管理文字。分享一条记忆给 DSH Web 0.4.0-rc.2，须在终端授权并在会话中选择。
+仅建议试用低敏内容。撤销只影响后续上下文，历史副本可能保留。插件尚无独立安全审计。
+
+> **Pass 核心库和 MCP 为实验 alpha，仅限合成数据。** 不得输入真实姓名、私人记忆或对话、
 > 账单、保单、密码或密钥，即使改成 fixture 标签也不行。CLI/MCP 的
 > 演示密钥公开可推导，不能保护个人资料。真实密钥管理、访问授权、
 > 私人原件保护及生产安全尚未完成资格验收。
@@ -60,7 +64,7 @@ npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1
 
 ## 了解更多
 
-[Linux 私人记忆和 DeepSeek Harness](../integrations/dsh/README.md) · 独立加密库、限时单条授权与非敏感明文便签。核心库和 MCP 仍仅限合成数据。
+[DSH 安装和恢复](../integrations/dsh/README.md) · [DSH 验证范围和平台评估](dsh-1.0-review.zh-CN.md)
 
 [当前能力与路线图](project-status.md) ·
 [记录与同步协议](records-and-sync.md) ·

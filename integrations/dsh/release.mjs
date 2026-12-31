@@ -70,6 +70,7 @@ export async function inspect(version, request = fetch) {
   const latest = pkg['dist-tags']?.latest;
   const order = compare(version, latest);
   assert.ok(order >= 0, 'Refusing a version behind latest');
+  if (!pkg.versions?.[latest]) throw new Pending('Latest record not visible yet');
   const current = record(pkg.versions[latest], latest);
   for (const known of Object.keys(pkg.versions).filter(v => stable.test(v))) {
     assert.ok(compare(version, known) >= 0, 'A newer stable version already exists');

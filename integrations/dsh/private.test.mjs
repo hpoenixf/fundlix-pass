@@ -85,7 +85,7 @@ test('session ring: approval, isolation, replay, revocation and global lock',
       assert.equal(brief({}), '');
       assert.match(brief(), /paper kites/);
       assert.doesNotMatch(brief(), /clouds/);
-      if (operation === 'clear') run('clear');
+      if (operation === 'clear') assert.match(run('clear').text, /已撤销/);
       if (operation === 'revoke') assert.equal(revoke(code), true);
       if (operation === 'lock') lock();
       assert.equal(brief(), '');
@@ -113,4 +113,36 @@ test('a shortened kernel timeout really stops an already selected context',
     await new Promise(resolve => setTimeout(resolve, 2100));
     assert.equal(provider.text({ session }), '');
     assert.equal(run('select').kind, 'error');
+  });
+
+test('lock never creates a new ring, and clears only this plugin in the current kernel session',
+  { skip: process.env.PASS_ISOLATED_KEYRING !== '1' }, async t => {
+    setup(t);
+    const { execFileSync } = await import('node:child_process');
+    const { request } = await import('./private-session.mjs');
+    const outer = request();
+    // A second, initially empty session must not see or clear the first one.
+    const script = `
+      import assert from 'node:assert/strict';
+      import { execFileSync, spawnSync } from 'node:child_process';
+      import { keyctl, lock, request, revoke } from './private-session.mjs';
+      const lookup = () => spawnSync(keyctl, ['search', '@s', 'keyring', 'fundlix-dsh-private-v1-' + process.getuid()]);
+      assert.equal(lookup().status, 1);
+      assert.equal(revoke(process.argv[1]), false);
+      lock();
+      assert.equal(lookup().status, 1);
+      const unrelated = execFileSync(keyctl, ['padd', 'user', 'unrelated-test', '@s'], { input: 'fixture' }).toString().trim();
+      const a = request(), b = request();
+      assert.equal(lookup().status, 0);
+      assert.ok(revoke(a));
+      assert.equal(revoke(a), false);
+      assert.ok(revoke(b));
+      const pending = request();
+      lock();
+      assert.equal(revoke(pending), false);
+      assert.equal(execFileSync(keyctl, ['pipe', unrelated]).toString(), 'fixture');
+    `;
+    execFileSync('/usr/bin/keyctl', ['session', '-', process.execPath, '--input-type=module', '-e', script, outer],
+      { cwd: import.meta.dirname, env: { ...process.env, PATH: '/nonexistent' }, timeout: 25000 });
+    assert.equal(revoke(outer), true);
   });
