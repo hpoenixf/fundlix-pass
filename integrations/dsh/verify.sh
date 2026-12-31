@@ -31,6 +31,9 @@ fi
 node check-archive.mjs "$archive"
 mkdir "$root/consumer"
 npm install --prefix "$root/consumer" --ignore-scripts --no-audit --no-fund "$archive"
+core=$(cd ../.. && npm pack --ignore-scripts --silent --pack-destination "$root")
+npm install --prefix "$root/core" --offline --ignore-scripts --no-audit --no-fund "$root/$core"
+python3 shared-terminal.py "$root/core/node_modules/.bin/fundlix-pass-memory" "$root/consumer/node_modules/.bin/fundlix-dsh-memory"
 demo=$(TMPDIR="$root" "$root/consumer/node_modules/.bin/fundlix-dsh-demo")
 node -e 'console.log(JSON.stringify([{insert:[{id:"pass-smoke", name:process.cwd()+"/smoke.mjs"}]}]))' >"$root/smoke.yml"
 dsh plugin --profile web add "$archive"

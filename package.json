@@ -1,6 +1,6 @@
 {
   "name": "@fundlix/pass",
-  "version": "0.1.0-alpha.1",
+  "version": "0.1.0-alpha.2",
   "private": false,
   "type": "module",
   "license": "MIT",
@@ -13,11 +13,14 @@
     "./financial-document": "./src/import/financial-document.mjs",
     "./task-handoff": "./src/import/task-handoff.mjs",
     "./references": "./src/domain/references.mjs",
-    "./synthetic": "./src/synthetic.mjs"
+    "./synthetic": "./src/synthetic.mjs",
+    "./private": "./src/private/host.mjs"
   },
   "bin": {
     "fundlix-pass": "./src/cli.mjs",
-    "fundlix-pass-mcp": "./src/mcp/stdio.mjs"
+    "fundlix-pass-mcp": "./src/mcp/stdio.mjs",
+    "fundlix-pass-memory": "./src/private/cli.mjs",
+    "fundlix-pass-plugins": "./integrations/build-hosts.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -41,9 +44,21 @@
     "docs/conversation-import.md",
     "docs/financial-document.md",
     "docs/task-handoff-experiment.md",
-    "docs/mcp-stdio.md"
+    "docs/mcp-stdio.md",
+    "src/private/cli.mjs",
+    "src/private/grants.mjs",
+    "src/private/locale.mjs",
+    "src/private/terminal.mjs",
+    "src/private/vault.mjs",
+    "src/private/host.mjs",
+    "src/private/manage.mjs",
+    "integrations/build-hosts.mjs",
+    "integrations/codex/hook.mjs",
+    "integrations/opencode/index.mjs",
+    "integrations/opencode/worker.mjs",
+    "docs/private-hosts.md"
   ],
-  "description": "Experimental synthetic-only local fixture toolkit. Not for real personal data, passwords, credentials, bills or policies.",
+  "description": "Experimental Pass toolkit with isolated synthetic fixtures and a Linux private memory CLI.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hpoenixf/fundlix-pass.git"

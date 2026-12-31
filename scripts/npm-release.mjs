@@ -50,7 +50,13 @@ export function validate(pkg, tag) {
   assert.equal(pkg.optionalDependencies, undefined);
   assert.ok(Array.isArray(pkg.files) && pkg.files.length > 0 &&
     new Set(pkg.files).size === pkg.files.length);
-  assert.ok(pkg.files.every(path => /^(src\/[a-z0-9/-]+\.mjs|docs\/[a-z0-9-]+\.md)$/u.test(path)));
+  const adapters = new Set([
+    'integrations/build-hosts.mjs',
+    'integrations/codex/hook.mjs',
+    'integrations/opencode/index.mjs',
+    'integrations/opencode/worker.mjs'
+  ]);
+  assert.ok(pkg.files.every(path => adapters.has(path) || /^(src\/[a-z0-9/-]+\.mjs|docs\/[a-z0-9-]+\.md)$/u.test(path)));
 }
 export function packageFiles(pkg) {
   return ['README.md','LICENSE','package.json',...pkg.files].sort();

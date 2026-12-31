@@ -1,4 +1,4 @@
-// Linux single-owner vault. DSH receives one record key, never the index key.
+// Linux single-owner vault. A host receives one record key, never the index key.
 import { msg } from './locale.mjs';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 import { constants as C, closeSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
@@ -21,7 +21,7 @@ const format = 'fundlix-private-v1';
 
 export function validateText(text) {
   check(typeof text === 'string' && text.trim() && text.isWellFormed() &&
-    !/[\p{Cc}\p{Cf}]/u.test(text.replaceAll('\n', '')) && Buffer.byteLength(text) <= 8192);
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text.replaceAll('\n', '')) && Buffer.byteLength(text) <= 8192);
   return text;
 }
 
@@ -117,7 +117,7 @@ function withLock(fn, name, flags) {
     fileInfo(fd);
     const result = spawnSync('/usr/bin/flock', [...flags, '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] });
     check(result.status !== 1, msg('操作正在进行中。请先完成另一个终端的操作，再重试。', 'Vault busy. Finish the other operation and retry.'));
-    check(result.status === 0, msg('无法锁定文件。请运行 fundlix-dsh-memory doctor 并检查文件系统。', 'Cannot lock file. Check the filesystem and run fundlix-dsh-memory doctor.'));
+    check(result.status === 0, msg('无法锁定文件。请运行 fundlix-pass-memory doctor 并检查文件系统。', 'Cannot lock file. Check the filesystem and run fundlix-pass-memory doctor.'));
     return fn();
   } finally { closeSync(fd); }
 }

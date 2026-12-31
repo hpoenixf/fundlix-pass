@@ -418,6 +418,12 @@ test(
       'docs/financial-document.md',
       'docs/task-handoff-experiment.md',
       'docs/mcp-stdio.md',
+      'integrations/build-hosts.mjs',
+      'integrations/codex/hook.mjs',
+      'integrations/opencode/index.mjs',
+      'integrations/opencode/worker.mjs',
+      'docs/private-hosts.md',
+
       'src/cli.mjs',
       'src/core/codec.mjs',
       'src/domain/records.mjs',
@@ -429,6 +435,13 @@ test(
       'src/security/sealed.mjs',
       'src/service/pass.mjs',
       'src/storage/generations.mjs',
+      'src/private/cli.mjs',
+      'src/private/grants.mjs',
+      'src/private/locale.mjs',
+      'src/private/terminal.mjs',
+      'src/private/vault.mjs',
+      'src/private/host.mjs',
+      'src/private/manage.mjs',
       'src/synthetic.mjs'
     ].sort();
     const packArgs = ['pack', '--json', '--pack-destination', packs];
@@ -465,8 +478,27 @@ test(
     assert.equal(installedPackage.optionalDependencies, undefined);
     assert.deepEqual(Object.keys(installedPackage.bin).sort(), [
       'fundlix-pass',
-      'fundlix-pass-mcp'
+      'fundlix-pass-mcp',
+      'fundlix-pass-memory',
+      'fundlix-pass-plugins'
     ]);
+    const builder = join(consumer, 'node_modules', '.bin', 'fundlix-pass-plugins');
+    const destination = join(consumer, 'plugins');
+    const build = () => spawnSync(builder, [destination], { cwd: consumer, env, encoding: 'utf8' });
+    const result = build();
+    assert.equal(result.status, 0, result.stderr);
+    assert.notEqual(build().status, 0, 'never replace an installed plugin directory');
+    for (const host of ['codex', 'opencode']) {
+      const plugin = join(destination, host);
+      assert.equal(JSON.parse(readFileSync(join(plugin, 'package.json'))).version, packageManifest.version);
+      for (const module of ['host', 'grants', 'vault', 'locale']) {
+        const relative = 'private/' + module + '.mjs';
+        assert.deepEqual(readFileSync(join(plugin, relative)), readFileSync(resolve('src', relative)));
+      }
+      const entry = join(plugin, host === 'codex' ? 'hook.mjs' : 'index.mjs');
+      const load = spawnSync(process.execPath, ['--input-type=module', '-e', 'await import(process.argv[1])', entry], { cwd: consumer, env });
+      assert.equal(load.status, 0, load.stderr.toString());
+    }
     const cliBin = join(consumer, 'node_modules', '.bin', 'fundlix-pass');
     const mcpBin = join(consumer, 'node_modules', '.bin', 'fundlix-pass-mcp');
     const { dir, id } = vault(t, cliBin);

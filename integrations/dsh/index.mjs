@@ -1,8 +1,7 @@
 import { registerPrivate } from './private-session.mjs';
 import { registerLocal } from './local.mjs';
 import { isAbsolute } from 'node:path';
-import { openPass } from '@fundlix/pass';
-import { syntheticPassOptions } from '@fundlix/pass/synthetic';
+import { createRequire } from 'node:module';
 
 export const name = 'fundlix-pass';
 export const inject = ['commands', 'systemPrompt'];
@@ -17,6 +16,9 @@ function reader(raw) {
     throw Error('Invalid selection');
   }
   if (synthetic !== true || !isAbsolute(vault)) throw Error('Invalid fixture');
+  const require = createRequire(import.meta.url);
+  const { openPass } = require('@fundlix/pass');
+  const { syntheticPassOptions } = require('@fundlix/pass/synthetic');
   const options = syntheticPassOptions(vault, ownerId);
   const selection = { memberId, records: [{ recordId, expectedSha256: sha256 }], format: 'json' };
   return () => openPass(options).startupBriefing(selection);

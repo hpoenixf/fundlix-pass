@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
-import { check, token, grantTransaction } from './vault.mjs';
+import { createHash } from 'node:crypto';
+import { selected, check, token, grantTransaction } from './vault.mjs';
 
-const group = 'fundlix-dsh-private-v1-' + process.getuid?.();
+const group = 'fundlix-pass-private-v2-' + process.getuid?.();
 // The plugin and the terminal must use the same system tool, regardless of
 // which project-local executables an npm script or the host adds to PATH.
 export const keyctl = '/usr/bin/keyctl';
@@ -51,30 +52,54 @@ function find(code, type) {
   const groupId = ring();
   return groupId && ctl(['search', groupId, 'user', name(code, type)]);
 }
-export function get(code, type) {
+function get(code, type) {
   const id = find(code, type);
   check(id);
   const data = JSON.parse(ctl(['pipe', id]));
   check(data.until > Date.now());
   return data;
 }
-export function request() {
+const hosts = ['dsh', 'codex', 'opencode'];
+function scope(host, session) {
+  check(hosts.includes(host) && typeof session === 'string' && /^[A-Za-z0-9._:-]{1,256}$/.test(session));
+  return { host, binding: createHash('sha256').update(host + '\0' + session).digest('hex') };
+}
+function match(data, expected) {
+  check(data.host === expected.host && data.binding === expected.binding);
+  return data;
+}
+export function request(host, session) {
+  const target = scope(host, session);
   return grantTransaction(() => {
     const code = token();
-    put(code, 'request', { purpose: 'dsh-context' }, 180);
+    put(code, 'request', target, 180);
+    // Some headless clients omit blocked-turn receipts. Keep the latest
+    // locator only in the session keyring, never the thread ID or record.
+    if (host === 'codex') {
+      try { put(target.binding.slice(0, 32), 'receipt', { code }, 180); }
+      catch (error) { retire(find(code, 'request')); throw error; }
+    }
     return code;
   });
 }
 export function preflight(code) {
-  const req = get(code, 'request');
-  check(req.purpose === 'dsh-context');
-  return req.until;
+  const { host, binding, until } = get(code, 'request');
+  check(hosts.includes(host) && /^[a-f0-9]{64}$/.test(binding));
+  return { host, binding, until };
+}
+export function pendingCodex(session) {
+  const target = scope('codex', session);
+  return grantTransaction(() => {
+    const { code } = get(target.binding.slice(0, 32), 'receipt');
+    match(preflight(code), target);
+    return { code, fingerprint: target.binding.slice(0, 12) };
+  });
 }
 export function approve(code, grant) {
   return grantTransaction(() => {
-    preflight(code);
+    const { host, binding } = preflight(code);
     retire(find(code, 'request'));
-    put(code, 'grant', grant, 300);
+    put(code, 'grant', { ...grant, host, binding }, 300);
   });
 }
 export function revoke(code) {
@@ -100,4 +125,37 @@ function retire(id) {
   ctl(['revoke', id]);
   // Revocation is authoritative. Cleanup may race with kernel GC.
   try { if (parent) ctl(['unlink', id, parent]); } catch {}
+}
+
+// The adapter supplies the session from its host, never from tool arguments.
+// One-shot reads retire the grant before returning any text to the caller.
+export function channel(host, session) {
+  const target = scope(host, session);
+  const grant = code => match(get(code, 'grant'), target);
+  return {
+    request: () => request(host, session),
+    pending: code => match(preflight(code), target).until,
+    approved(code) {
+      const data = grant(code);
+      selected(data);
+      return data.until;
+    },
+    read(code) {
+      check(host === 'dsh');
+      return selected(grant(code));
+    },
+    consume: code => grantTransaction(() => {
+      const data = grant(code);
+      const memory = selected(data);
+      retire(find(code, 'grant'));
+      check(Date.now() < data.until);
+      return memory;
+    }),
+    clear: code => grantTransaction(() => {
+      const type = find(code, 'grant') ? 'grant' : 'request';
+      match(get(code, type), target);
+      retire(find(code, type));
+      return true;
+    })
+  };
 }
