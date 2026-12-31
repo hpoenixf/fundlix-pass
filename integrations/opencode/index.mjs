@@ -18,7 +18,7 @@ function invoke(node, payload, signal) {
   });
 }
 
-export default async function Pass() {
+export default async function Pass({ client } = {}) {
   const node = process.env.FUNDLIX_PASS_NODE;
   if (process.env.FUNDLIX_PASS_PRIVATE !== '1' || !node || !isAbsolute(node)) return {};
   const sessions = new Map();
@@ -26,7 +26,7 @@ export default async function Pass() {
   function command(action, description) {
     return { description, args: {}, async execute(args, ctx) {
       const session = ctx.sessionID;
-      if (!session || Object.keys(args).length) return 'Pass unavailable.';
+      if (typeof session !== 'string' || !/^[A-Za-z0-9._:-]{1,256}$/.test(session) || Object.keys(args).length || ctx.abort?.aborted) return 'Pass unavailable.';
       // A user can clear a grant while a read is waiting on the permission UI.
       if (busy.has(session) && !(action === 'clear' && busy.get(session).waiting)) return 'Pass unavailable.';
       const operation = { waiting: false };
@@ -37,6 +37,15 @@ export default async function Pass() {
         const code = sessions.get(session)?.code;
         if (action === 'request' && code) return 'Pass already requested. Clear first.';
         if (action !== 'request' && !code) return 'No Pass request in this session.';
+        // Resolve identity from the host, never from model-supplied arguments.
+        // Allow revocation even when session metadata is unavailable.
+        if (action === 'request' || action === 'read') {
+          const { data, error } = await client.session.get({
+            path: { id: session }, signal: AbortSignal.timeout(5000)
+          });
+          if (error || data?.id !== session || data.parentID != null ||
+              busy.get(session) !== operation || ctx.abort?.aborted) return 'Pass unavailable.';
+        }
         if (action === 'read') {
           operation.waiting = true;
           await ctx.ask({ permission: 'pass_read', patterns: [session], always: [], metadata: {} });
@@ -44,7 +53,8 @@ export default async function Pass() {
           if (busy.get(session) !== operation || ctx.abort?.aborted) return 'Pass cancelled.';
         }
         const result = await invoke(node, { session, action, code }, ctx.abort);
-        if (busy.get(session) !== operation) {
+        if (busy.get(session) !== operation || ctx.abort?.aborted) {
+          if (action === 'read') sessions.delete(session);
           if (action === 'request') await invoke(node, { session, action: 'clear', code: result.code });
           return 'Pass cancelled.';
         }
