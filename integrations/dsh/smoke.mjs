@@ -48,7 +48,7 @@ async function verify(ctx) {
           assert.equal(ctx.agentPresets.composedPreset(first.agent.ctx), id);
         };
         await preset('standard');
-        for (const operation of ['revoke', 'clear', 'lock']) {
+        for (const operation of ['revoke', 'clear', 'lock', 'rotate']) {
           code = (await command('request')).match(/[a-f0-9]{32}/)[0];
           terminal('share');
           assert.equal(await brief(first), '');

@@ -108,8 +108,9 @@ export function registerPrivate(ctx) {
           stop(session);
           const code = request();
           sessions.set(session, { code, active: false });
-          return ok('在本机终端核对并授权，3 分钟内运行 fundlix-dsh-memory share <ID> ' +
-            code + ' 。然后 /pass select。不要在聊天中输入口令或正文。');
+          return ok('请在启动 DSH 的终端中将 ID 换成记录标识，3 分钟内运行以下命令。\n' +
+            'fundlix-dsh-memory share ID ' + code +
+            '\n核对并批准后回到本会话执行 /pass select。不要在聊天中输入口令或正文。');
         }
         if (action === 'clear') {
           const revoked = stop(session);

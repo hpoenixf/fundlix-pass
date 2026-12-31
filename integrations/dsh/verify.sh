@@ -79,7 +79,7 @@ mkdir "$root/test-private"
 HOME="$root/test-private" python3 private-terminal.py prepare
 echo 'Private TTY lifecycle + rotation + backup restore OK'
 probe env HOME="$root/test-private" FUNDLIX_PASS_PRIVATE=1 dsh web
-echo 'Private approval + standard/chat/minimal scopes + refresh + clear/revoke/lock OK'
+echo 'Private approval + standard/chat/minimal scopes + refresh + clear/revoke/lock/rotate OK'
 dsh plugin --profile web remove @fundlix/dsh-pass
 dsh web --dump-config >"$root/after.yml"
 if grep -q '@fundlix/dsh-pass' "$root/after.yml"; then exit 1; fi

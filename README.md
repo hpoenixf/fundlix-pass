@@ -18,7 +18,13 @@ then choose what another assistant receives.
 - **Stay independent.** No third-party runtime dependencies, model API,
   cloud account or Fundlix Agent required.
 
-> **Experimental alpha · synthetic data only.** Never use real names,
+**Using DeepSeek Harness?** [Install the standalone DSH plugin](integrations/dsh/README.md)
+for a Linux encrypted text vault. Sharing a single record with DSH Web
+0.4.0-rc.2 requires terminal approval and a session selection. Use only
+low-sensitivity text. Revocation affects future context, and copies may
+remain in history. This separate package has no independent security audit.
+
+> **Pass core and MCP · experimental alpha · synthetic data only.** Never use real names,
 > private conversations or memories, bills, policies, passwords or keys,
 > even relabeled as fixtures. The CLI/MCP demonstration key is publicly
 > derivable and does not protect personal data. Real key management,
@@ -65,7 +71,7 @@ may be newer; see the [installed fixture guide](docs/mcp-stdio.md).
 
 ## Learn more
 
-[DSH Web plugin](integrations/dsh/README.md) · separate Linux encrypted memory CLI and time-limited sharing, plaintext preferences or synthetic demos. The core vault and MCP remain synthetic only.
+[DSH installation and recovery](integrations/dsh/README.md) · [DSH support and limits (中文)](docs/dsh-1.0-review.zh-CN.md)
 
 [What's available and what's next](docs/project-status.md) ·
 [Record contract](docs/records-and-sync.md) ·

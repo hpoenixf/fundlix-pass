@@ -127,6 +127,9 @@ elif sys.argv[1] == 'share':
     args = ['share', rid, sys.argv[2]]
     run(args, [password, 'CANCEL'], False)
     assert note in run(args, [password, 'SHARE'])
+elif sys.argv[1] == 'rotate':
+    run(['rotate'], [password, other, other])
+    assert note in run(['show', (home / 'test-id').read_text()], [other])
 elif sys.argv[1] == 'lock':
     run(['lock'], [])
 elif sys.argv[1] == 'revoke':

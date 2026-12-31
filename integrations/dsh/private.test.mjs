@@ -119,13 +119,16 @@ test('lock never creates a new ring, and clears only this plugin in the current 
   { skip: process.env.PASS_ISOLATED_KEYRING !== '1' }, async t => {
     setup(t);
     const { execFileSync } = await import('node:child_process');
-    // A second, initially empty session keeps this independent of other tests.
+    const { request } = await import('./private-session.mjs');
+    const outer = request();
+    // A second, initially empty session must not see or clear the first one.
     const script = `
       import assert from 'node:assert/strict';
       import { execFileSync, spawnSync } from 'node:child_process';
       import { keyctl, lock, request, revoke } from './private-session.mjs';
       const lookup = () => spawnSync(keyctl, ['search', '@s', 'keyring', 'fundlix-dsh-private-v1-' + process.getuid()]);
       assert.equal(lookup().status, 1);
+      assert.equal(revoke(process.argv[1]), false);
       lock();
       assert.equal(lookup().status, 1);
       const unrelated = execFileSync(keyctl, ['padd', 'user', 'unrelated-test', '@s'], { input: 'fixture' }).toString().trim();
@@ -139,6 +142,7 @@ test('lock never creates a new ring, and clears only this plugin in the current 
       assert.equal(revoke(pending), false);
       assert.equal(execFileSync(keyctl, ['pipe', unrelated]).toString(), 'fixture');
     `;
-    execFileSync('/usr/bin/keyctl', ['session', '-', process.execPath, '--input-type=module', '-e', script],
+    execFileSync('/usr/bin/keyctl', ['session', '-', process.execPath, '--input-type=module', '-e', script, outer],
       { cwd: import.meta.dirname, env: { ...process.env, PATH: '/nonexistent' }, timeout: 25000 });
+    assert.equal(revoke(outer), true);
   });
