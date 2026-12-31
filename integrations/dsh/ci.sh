@@ -36,5 +36,6 @@ if [[ "$1" != consumer ]]; then
   keyctl session - env PASS_ISOLATED_KEYRING=1 node --test ../hosts.test.mjs
   keyctl session - env PASS_ISOLATED_KEYRING=1 npm test
 fi
+if [[ "$1" == preview ]]; then bash ../live-hosts.sh; fi
 shift
 keyctl session - bash verify.sh "$@"
