@@ -47,9 +47,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y keyutils python3-pexpect
           cd integrations/dsh
-          npm install --ignore-scripts --no-audit --no-fund --no-save @deepseek-ai/dsh@0.4.0-rc.2
+          npm install --ignore-scripts --no-audit --no-fund --no-save @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.25.0
           export PATH="$(dirname "$(command -v node)"):$PWD/node_modules/.bin:/usr/bin:$PATH"
           test "$(node -v)" = v24.24.0
+          test "$(pnpm --version)" = 11.25.0
           keyctl session - env PASS_ISOLATED_KEYRING=1 npm test
           keyctl session - bash verify.sh "$RUNNER_TEMP/plugin.tgz"
           echo "${{ steps.pack.outputs.sha }}  $RUNNER_TEMP/plugin.tgz" | sha256sum -c -
