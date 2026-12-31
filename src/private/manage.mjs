@@ -44,8 +44,9 @@ export function run(command, version) {
     msg('首次使用   doctor → init → add → list → backup FILE → verify-backup FILE', 'Start   doctor → init → add → list → backup FILE → verify-backup FILE'),
     msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
     msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
+    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.')] : [
     msg('会话分享   share [ID] CODE | revoke CODE | lock（仅当前内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current kernel session only)'),
-    msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID'),
+    msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID')]),
     msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
     msg('示例   fundlix-pass-memory doctor', 'Example   fundlix-pass-memory doctor')
   ].join('\n');
