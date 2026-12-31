@@ -127,7 +127,7 @@ test('lock never creates a new ring, and clears only this plugin in the current 
       import assert from 'node:assert/strict';
       import { execFileSync, spawnSync } from 'node:child_process';
       import { keyctl, lock, request, revoke } from './private-session.mjs';
-      const lookup = () => spawnSync(keyctl, ['search', '@s', 'keyring', 'fundlix-dsh-private-v1-' + process.getuid()]);
+      const lookup = () => spawnSync(keyctl, ['search', '@s', 'keyring', 'fundlix-pass-private-v2-' + process.getuid()]);
       assert.equal(lookup().status, 1);
       assert.equal(revoke(process.argv[1]), false);
       lock();

@@ -1,5 +1,7 @@
 # Fundlix Pass
 
+[Linux private memory · Codex, OpenCode and DSH source preview](docs/private-hosts.md)
+
 **Personal data sync and protection for the AI era.**
 
 > Your data should follow you, not your AI.
@@ -24,7 +26,7 @@ for a Linux encrypted text vault. Sharing a single record with DSH Web
 low-sensitivity text. Revocation affects future context, and copies may
 remain in history. This separate package has no independent security audit.
 
-> **Pass core and MCP · experimental alpha · synthetic data only.** Never use real names,
+> **Default SDK and MCP · experimental alpha · synthetic data only.** Never use real names,
 > private conversations or memories, bills, policies, passwords or keys,
 > even relabeled as fixtures. The CLI/MCP demonstration key is publicly
 > derivable and does not protect personal data. Real key management,

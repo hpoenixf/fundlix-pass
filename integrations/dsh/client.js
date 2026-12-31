@@ -8,28 +8,43 @@ window.__ModuleLoader__.load({
 
     function apply(ctx) {
       const listeners = new Set();
-      const zh = navigator.language.toLowerCase().startsWith('zh');
+      const recent = new Map();
+      function forget(id) {
+        clearTimeout(recent.get(id)?.timer);
+        recent.delete(id);
+      }
+      ctx.effect?.(() => () => {
+        for (const id of recent.keys()) forget(id);
+        listeners.clear();
+      });
       ctx.on('command/executed', (sessionId, name, result) => {
         if (name !== 'pass' || !sessionId || typeof result?.text !== 'string') return;
-        for (const receive of listeners) receive(sessionId, result);
+        forget(sessionId);
+        if (recent.size >= 16) forget(recent.keys().next().value);
+        const reply = { id: sessionId, text: result.text, error: result.kind === 'error', at: Date.now() };
+        recent.set(sessionId, { reply, timer: setTimeout(() => forget(sessionId), 5000) });
+        for (const receive of listeners) receive(reply);
       });
 
       function Feedback({ sessionId }) {
         const [reply, setReply] = useState(null);
         useEffect(() => {
-          function receive(id, result) {
-            if (id === sessionId) setReply({ id, text: result.text, error: result.kind === 'error' });
+          function receive(value) {
+            if (value.id === sessionId) setReply(value);
           }
+          setReply(recent.get(sessionId)?.reply ?? null);
           listeners.add(receive);
           return () => { listeners.delete(receive); };
         }, [sessionId]);
         useEffect(() => {
           if (!reply) return;
-          const timer = setTimeout(() => setReply(null), 180000);
+          const timer = setTimeout(() => setReply(null), Math.max(0, reply.at + 180000 - Date.now()));
           return () => clearTimeout(timer);
         }, [reply]);
         // A dock can be reused while React is switching sessions.
         if (!reply || reply.id !== sessionId) return null;
+        const zh = /\p{Script=Han}/u.test(reply.text) ||
+          (!/[a-z]/i.test(reply.text) && navigator.language.toLowerCase().startsWith('zh'));
         return h('section', {
           'aria-label': 'Fundlix Pass',
           style: {
@@ -43,7 +58,7 @@ window.__ModuleLoader__.load({
         h('header', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } },
         h('strong', null, reply.error ? (zh ? 'Pass · 未完成' : 'Pass · Incomplete') : 'Pass'),
         h('button', {
-          type: 'button', onClick: () => setReply(null), 'aria-label': zh ? '隐藏 Pass 提示' : 'Hide Pass message',
+          type: 'button', onClick: () => { forget(sessionId); setReply(null); }, 'aria-label': zh ? '隐藏 Pass 提示' : 'Hide Pass message',
           title: zh ? '仅隐藏提示。要停止分享，请执行 /pass clear。' : 'Hide only. Use /pass clear to stop sharing.',
           style: { cursor: 'pointer', color: 'var(--dsw-alias-label-secondary, CanvasText)',
             border: 0, background: 'transparent', fontSize: '13px', padding: '2px 4px' }

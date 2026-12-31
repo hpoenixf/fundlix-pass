@@ -27,7 +27,7 @@ test('help, version and doctor need neither a TTY nor an existing home profile',
   assert.equal(cli(t, '--version').stdout.trim(), pkg.version);
   const doctor = cli(t, 'doctor');
   assert.match(doctor.stdout, /Node.js 24\.24/);
-  assert.match(doctor.stdout, /DSH.*optional/);
+  assert.match(doctor.stdout, /Pass.*optional/);
   if (process.platform !== 'linux') {
     assert.equal(doctor.status, 1);
     assert.match(doctor.stdout, /仅支持 Linux/);

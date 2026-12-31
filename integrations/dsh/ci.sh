@@ -32,6 +32,8 @@ test "$(pnpm --version)" = 11.25.0
 node -e "const v=require('./node_modules/@deepseek-ai/dsh/package.json').version; require('node:assert/strict').equal(v,require('./package.json').engines.dsh); console.log('DSH Web', v)"
 if [[ "$1" != consumer ]]; then
   node --test release.test.mjs
+  python3 input-test.py
+  keyctl session - env PASS_ISOLATED_KEYRING=1 node --test ../hosts.test.mjs
   keyctl session - env PASS_ISOLATED_KEYRING=1 npm test
 fi
 shift

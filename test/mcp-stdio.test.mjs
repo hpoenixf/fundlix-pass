@@ -429,6 +429,13 @@ test(
       'src/security/sealed.mjs',
       'src/service/pass.mjs',
       'src/storage/generations.mjs',
+      'src/private/cli.mjs',
+      'src/private/grants.mjs',
+      'src/private/locale.mjs',
+      'src/private/terminal.mjs',
+      'src/private/vault.mjs',
+      'src/private/host.mjs',
+      'src/private/manage.mjs',
       'src/synthetic.mjs'
     ].sort();
     const packArgs = ['pack', '--json', '--pack-destination', packs];
@@ -465,7 +472,8 @@ test(
     assert.equal(installedPackage.optionalDependencies, undefined);
     assert.deepEqual(Object.keys(installedPackage.bin).sort(), [
       'fundlix-pass',
-      'fundlix-pass-mcp'
+      'fundlix-pass-mcp',
+      'fundlix-pass-memory'
     ]);
     const cliBin = join(consumer, 'node_modules', '.bin', 'fundlix-pass');
     const mcpBin = join(consumer, 'node_modules', '.bin', 'fundlix-pass-mcp');

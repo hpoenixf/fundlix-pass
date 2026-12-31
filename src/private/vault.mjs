@@ -117,7 +117,7 @@ function withLock(fn, name, flags) {
     fileInfo(fd);
     const result = spawnSync('/usr/bin/flock', [...flags, '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] });
     check(result.status !== 1, msg('操作正在进行中。请先完成另一个终端的操作，再重试。', 'Vault busy. Finish the other operation and retry.'));
-    check(result.status === 0, msg('无法锁定文件。请运行 fundlix-dsh-memory doctor 并检查文件系统。', 'Cannot lock file. Check the filesystem and run fundlix-dsh-memory doctor.'));
+    check(result.status === 0, msg('无法锁定文件。请运行 fundlix-pass-memory doctor 并检查文件系统。', 'Cannot lock file. Check the filesystem and run fundlix-pass-memory doctor.'));
     return fn();
   } finally { closeSync(fd); }
 }
