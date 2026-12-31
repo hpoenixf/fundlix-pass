@@ -11,7 +11,7 @@
 将本地压缩包放进空目录，在该目录执行。以下命令不需要模型账号。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.5.tgz"
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.6.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 fundlix-dsh-memory init
@@ -73,7 +73,7 @@ host_pid=$!
 在空目录放入已验证的插件压缩包。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.5.tgz"
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.6.tgz"
 npm install --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
@@ -108,7 +108,7 @@ fundlix-dsh-note remove writing
 在空目录中放入经过核验的本地压缩包，使用与下文相同版本的 dsh。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
 
 ```bash
-archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.5.tgz"
+archive="$PWD/fundlix-dsh-pass-0.1.0-alpha.6.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 demo=$(./node_modules/.bin/fundlix-dsh-demo)
 export DSH_HOME="$demo/home"
