@@ -52,10 +52,12 @@ test('standalone host packages require explicit activation', async t => {
 test('OpenCode refuses child, missing and mismatched sessions before approval', async t => {
   const { out } = stage(t);
   const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/index.mjs')));
-  const old = { ...process.env };
-  t.after(() => { process.env = old; });
-  process.env.FUNDLIX_PASS_NODE = process.execPath;
-  process.env.FUNDLIX_PASS_PRIVATE = '1';
+  // Preserve Node's native process.env so os.homedir() follows subsequent test homes.
+  for (const [name, value] of Object.entries({ FUNDLIX_PASS_NODE: process.execPath, FUNDLIX_PASS_PRIVATE: '1' })) {
+    const prior = process.env[name];
+    t.after(() => { if (prior === undefined) delete process.env[name]; else process.env[name] = prior; });
+    process.env[name] = value;
+  }
   for (const data of [undefined, { id: 'other' }, { id: 'one', parentID: 'root' }]) {
     const { tool } = await plugin({ client: { session: { get: async () => ({ data }) } } });
     assert.equal(await tool.pass_request.execute({}, { sessionID: 'one' }), 'Pass unavailable.');
@@ -71,6 +73,7 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
       t.after(() => { if (prior === undefined) delete process.env[name]; else process.env[name] = prior; });
       process.env[name] = value;
     }
+    assert.equal((await import('node:os')).homedir(), home);
     const pass = Buffer.from('only-test-records'), id = token();
     const bytes = encode(new Map([[id, 'paper kites'], [token(), 'other fixture']]), pass);
     transaction(() => commit(bytes, true));
