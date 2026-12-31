@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 
 let stage = 'open test profile';
 async function verify(browser, url) {
+  assert.equal(globSync('sessions/**/session.v4.jsonl.zstd', { cwd: process.env.DSH_HOME }).length, 0);
   const page = await browser.newPage({ locale: 'zh-CN' });
   page.setDefaultTimeout(20000);
   await page.route('**/*', route =>
@@ -24,11 +25,14 @@ async function verify(browser, url) {
 
   const welcome = page.locator('[data-content-phase="hero"]');
   const input = welcome.locator('[role="textbox"][contenteditable="true"]');
+  stage = 'create first workspace and editable blank session';
+  await input.waitFor();
   const panel = welcome.getByRole('region', { name: 'Fundlix Pass' });
   async function command(action, expected) {
     stage = 'submit /pass ' + action;
     await input.fill('/pass ' + action);
     await input.press('Enter');
+    stage = 'display /pass ' + action;
     await panel.getByText(expected).waitFor();
     const text = await panel.innerText();
     assert.ok(!/纸鸢|never-share-this-fixture|only-a-test-password/.test(text));
