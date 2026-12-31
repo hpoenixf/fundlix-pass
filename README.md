@@ -18,7 +18,7 @@ then choose what another assistant receives.
 - **Stay independent.** No third-party runtime dependencies, model API,
   cloud account or Fundlix Agent required.
 
-**Using DeepSeek Harness?** [Install the standalone DSH plugin](integrations/dsh/README.md)
+**Using DeepSeek Harness?** [English first-session quickstart](docs/dsh-first-session.en.md) · [完整中文安装指南](integrations/dsh/README.md)
 for a Linux encrypted text vault. Sharing a single record with DSH Web
 0.4.0-rc.2 requires terminal approval and a session selection. Use only
 low-sensitivity text. Revocation affects future context, and copies may
