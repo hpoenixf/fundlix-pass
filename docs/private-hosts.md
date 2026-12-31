@@ -1,7 +1,7 @@
 # Pass private memory for local coding agents
 
 Codex CLI 0.180.0 and OpenCode 1.19.6 · Linux x64 · plugins 1.0.0.
-Both adapters and the terminal CLI ship together via GitHub. The npm SDK remains
+Both adapters and the terminal CLI ship together via npm. The npm SDK remains
 a separate preview. This release supports short, low-sensitivity preferences only.
 Start with invented records. Never share credentials, private conversations,
 financial records or identifying information. No independent security audit. Use a trusted single-user Linux
@@ -24,7 +24,7 @@ export FUNDLIX_PASS_PRIVATE=1
 export FUNDLIX_PASS_LANG=en
 export PASS_BUILD="$(mktemp -d "$HOME/pass-plugins.XXXXXXXX")"
 npm install --prefix "$PASS_BUILD" --ignore-scripts --save-exact \
-  https://github.com/hpoenixf/fundlix-pass/archive/refs/tags/hosts-v1.0.0.tar.gz
+  @fundlix/pass-plugins@1.0.0
 export PATH="$PASS_BUILD/node_modules/.bin:$PATH"
 export PASS_PLUGINS="$PASS_BUILD/node_modules/@fundlix/pass-plugins"
 fundlix-pass-memory --version  # 1.0.0

@@ -4,6 +4,10 @@ import { readFileSync, writeFileSync, copyFileSync, mkdirSync, chmodSync } from 
 import { resolve, join } from 'node:path';
 import pkg from '../package.json' with { type: 'json' };
 
+const npm = process.argv[3] === '--npm';
+if (!process.argv[2] || process.argv.length !== (npm ? 4 : 3)) {
+  throw Error('Usage: node integrations/host-release.mjs NEW_DIRECTORY [--npm]');
+}
 const version = '1.0.0';
 const here = import.meta.dirname;
 const out = resolve(process.argv[2]);
@@ -17,9 +21,10 @@ for (const path of ['codex/package.json', 'codex/.codex-plugin/plugin.json', 'op
 write('package.json', {
   name: '@fundlix/pass-plugins', version, type: 'module', license: pkg.license,
   description: 'Linux single-record memory for Codex CLI and OpenCode',
-  repository: pkg.repository, engines: pkg.engines, private: true,
+  repository: pkg.repository, engines: pkg.engines, ...(!npm && { private: true }),
   bin: { 'fundlix-pass-memory': './src/private/cli.mjs' },
-  files: ['.agents', 'codex', 'opencode', 'src/private']
+  files: ['.agents', 'codex', 'opencode', 'src/private'],
+  ...(npm && { publishConfig: { access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/' } })
 });
 mkdirSync(join(out, 'src/private'), { recursive: true });
 for (const name of ['cli','manage','terminal','locale','vault','grants']) {
