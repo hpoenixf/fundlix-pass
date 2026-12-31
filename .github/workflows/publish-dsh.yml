@@ -122,9 +122,9 @@ jobs:
           package-manager-cache: false
       - name: Verify public latest, version, integrity and SHA-256 without npm credentials
         run: node integrations/dsh/release.mjs consumer "$RUNNER_TEMP/public.tgz"
-      - name: Cold install, TTY lifecycle, keyring, real DSH Web, revoke and uninstall
+      - name: Install latest, verify provenance, exercise Chrome, TTY and Linux keyring
         run: |
           set -euo pipefail
           bash integrations/dsh/ci.sh consumer "$RUNNER_TEMP/public.tgz"
           echo "$EXPECTED_SHA  $RUNNER_TEMP/public.tgz" | sha256sum -c -
-          echo "Verified @fundlix/dsh-pass@${GITHUB_REF_NAME#dsh-v} · latest · SHA-256 $EXPECTED_SHA · Linux / DSH Web · synthetic records, no model call" >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified @fundlix/dsh-pass@${GITHUB_REF_NAME#dsh-v} · latest · SHA-256 $EXPECTED_SHA · npm signatures and provenance · Linux / Chrome / DSH Web · synthetic records, no model call" >> "$GITHUB_STEP_SUMMARY"

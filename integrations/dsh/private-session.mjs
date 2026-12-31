@@ -105,6 +105,7 @@ export function registerPrivate(ctx) {
       const action = rawInput.trim() || 'status';
       try {
         if (action === 'request') {
+          if (process.platform !== 'linux') return error('私人记忆分享仅支持 Linux。请在 Linux 本机运行 fundlix-dsh-memory doctor。');
           stop(session);
           const code = request();
           sessions.set(session, { code, active: false });
@@ -113,13 +114,14 @@ export function registerPrivate(ctx) {
             '\n核对并批准后回到本会话执行 /pass select。不要在聊天中输入口令或正文。');
         }
         if (action === 'clear') {
+          if (!sessions.has(session)) return ok('本会话已停止注入。当前没有待处理的申请或选中的记忆。历史副本仍可能保留。');
           const revoked = stop(session);
           return ok('本会话已停止注入。' + (revoked ? '已撤销。' : '未确认内核撤销，可在终端执行 lock。') + '历史副本仍可能保留。');
         }
         if (action === 'help') return ok('/pass request → 终端确认 → /pass select → /pass clear');
-        if (!['select', 'status'].includes(action)) return error('Unknown Pass command.');
+        if (!['select', 'status'].includes(action)) return error('未知命令。使用 /pass help 查看分享步骤。');
         const entry = sessions.get(session);
-        if (!entry) return action === 'status' ? ok('Off') : error('先执行 /pass request');
+        if (!entry) return action === 'status' ? ok('Off · 当前会话没有分享记忆。用 /pass request 开始。') : error('先执行 /pass request');
         if (!entry.active && action === 'status') return ok('Off · /pass select 需要终端授权。');
         const grant = get(entry.code, 'grant');
         selected(grant);
