@@ -1,7 +1,7 @@
 # Pass private memory for local coding agents
 
-Source preview for testing with invented records only. The Codex and OpenCode
-packages are local builds, not npm releases. Use a trusted single-user Linux
+Linux alpha preview for testing with invented records only. The Pass npm package includes the Codex and OpenCode
+adapters. Generate their local plugin directories once per version. Use a trusted single-user Linux
 machine, trusted plugins and trusted projects. A session binding prevents
 accidental cross-session delivery through these adapters. It cannot isolate
 hostile code running under your account with access to the same kernel keyring.
@@ -10,7 +10,7 @@ record after reading. Clearing prevents future reads only.
 
 ## Build and enable
 
-In the repository root with Node 24.24.x, keyutils, util-linux and systemd
+With Node 24.24.x, keyutils, util-linux and systemd
 password tools installed, use a fresh private directory outside the project.
 
 ```bash
@@ -20,10 +20,9 @@ export FUNDLIX_PASS_NODE="$(node -p 'process.execPath')"
 export FUNDLIX_PASS_PRIVATE=1
 export FUNDLIX_PASS_LANG=en
 export PASS_BUILD="$(mktemp -d "$HOME/pass-preview.XXXXXXXX")"
-node integrations/build-hosts.mjs "$PASS_BUILD/plugins"
-npm pack --ignore-scripts --pack-destination "$PASS_BUILD"
-npm install --prefix "$PASS_BUILD" --ignore-scripts --offline "$PASS_BUILD/fundlix-pass-0.1.0-alpha.2.tgz"
+npm install --prefix "$PASS_BUILD" --ignore-scripts --save-exact @fundlix/pass@0.1.0-alpha.2
 export PATH="$PASS_BUILD/node_modules/.bin:$PATH"
+fundlix-pass-plugins "$PASS_BUILD/plugins"
 fundlix-pass-memory doctor
 ```
 

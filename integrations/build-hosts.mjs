@@ -1,10 +1,14 @@
+#!/usr/bin/env node
 // Create a local marketplace and OpenCode plugin from the same reviewed core.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import assert from 'node:assert/strict';
+import pkg from '../package.json' with { type: 'json' };
 const source = dirname(fileURLToPath(import.meta.url));
-assert(process.argv.length === 3);
+if (process.argv.length !== 3 || !process.argv[2] || process.argv[2].startsWith('-')) {
+  console.error('Usage: fundlix-pass-plugins NEW_DIRECTORY');
+  process.exit(['--help', '-h'].includes(process.argv[2]) ? 0 : 1);
+}
 const out = resolve(process.argv[2]);
 mkdirSync(out, { mode: 0o700 });
 function write(file, value) {
@@ -12,7 +16,7 @@ function write(file, value) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });
 }
-const version = '0.1.0-alpha.1';
+const { version } = pkg;
 for (const host of ['codex', 'opencode']) {
   for (const file of ['host', 'grants', 'vault', 'locale']) {
     write(host + '/private/' + file + '.mjs', readFileSync(join(source, '../src/private', file + '.mjs'), 'utf8'));

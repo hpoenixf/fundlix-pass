@@ -1,6 +1,6 @@
-# Publishing the Pass synthetic preview
+# Publishing the Pass preview
 
-Pass is **synthetic-only**. The protected publisher is restricted to canonical
+Use **synthetic records only** for qualification, including the bundled host adapters. The protected publisher is restricted to canonical
 alpha versions and the npm `next` tag. It does not qualify any real passwords,
 credentials, personal records, bills or policies for storage. Public publication
 is established only by registry version/tag/digest readback and the installed

@@ -1,6 +1,6 @@
 # Fundlix Pass
 
-[Linux private memory · Codex, OpenCode and DSH source preview](docs/private-hosts.md)
+[Linux private memory · Codex, OpenCode and DSH preview](docs/private-hosts.md)
 
 **Personal data sync and protection for the AI era.**
 
@@ -60,13 +60,13 @@ In a new empty local project:
 
 ```sh
 npm init -y
-npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.1
+npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.2
 ./node_modules/.bin/fundlix-pass --help
 ```
 
-[0.1.0-alpha.1](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.1) is
-the verified public preview, not a stable release. Current source experiments
-may be newer; see the [installed fixture guide](docs/mcp-stdio.md).
+For the Linux Codex and OpenCode preview, run `./node_modules/.bin/fundlix-pass-plugins NEW_DIRECTORY`
+and follow the [host setup and limitations](docs/private-hosts.md). Use only invented records.
+The [installed fixture guide](docs/mcp-stdio.md) covers the separate synthetic SDK and MCP.
 
 <a name="architecture-and-design-principles--架构与设计原则"></a>
 <a name="roadmap--当前范围与后续"></a>

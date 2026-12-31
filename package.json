@@ -19,7 +19,8 @@
   "bin": {
     "fundlix-pass": "./src/cli.mjs",
     "fundlix-pass-mcp": "./src/mcp/stdio.mjs",
-    "fundlix-pass-memory": "./src/private/cli.mjs"
+    "fundlix-pass-memory": "./src/private/cli.mjs",
+    "fundlix-pass-plugins": "./integrations/build-hosts.mjs"
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
@@ -50,7 +51,12 @@
     "src/private/terminal.mjs",
     "src/private/vault.mjs",
     "src/private/host.mjs",
-    "src/private/manage.mjs"
+    "src/private/manage.mjs",
+    "integrations/build-hosts.mjs",
+    "integrations/codex/hook.mjs",
+    "integrations/opencode/index.mjs",
+    "integrations/opencode/worker.mjs",
+    "docs/private-hosts.md"
   ],
   "description": "Experimental Pass toolkit with isolated synthetic fixtures and a Linux private memory CLI.",
   "repository": {
