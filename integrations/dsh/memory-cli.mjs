@@ -52,7 +52,7 @@ function verifyBackup() {
   const bytes = readBytes(id);
   password('备份口令', false, pass => {
     const { records } = decode(bytes, pass);
-    console.log('备份可解密，记录数', records.size);
+    console.log('备份可解密，记录数 ' + records.size);
   });
 }
 function manage() {
