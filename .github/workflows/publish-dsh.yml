@@ -1,0 +1,123 @@
+name: Publish DSH plugin preview
+on:
+  push:
+    tags: ['dsh-v0.1.0-alpha.[0-9]+']
+permissions:
+  contents: read
+concurrency:
+  group: dsh-npm-publish
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  qualify:
+    if: >-
+      github.repository == 'hpoenixf/fundlix-pass' && github.ref_protected &&
+      github.event.created && !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha: ${{ steps.pack.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - id: pack
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor HEAD origin/main
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$(git rev-parse HEAD)"
+          cd integrations/dsh
+          test "$GITHUB_REF_NAME" = "dsh-v$(node -p "require('./package.json').version")"
+          file=$(npm pack --ignore-scripts --silent --pack-destination "$RUNNER_TEMP")
+          mv "$RUNNER_TEMP/$file" "$RUNNER_TEMP/plugin.tgz"
+          node check-archive.mjs "$RUNNER_TEMP/plugin.tgz"
+          echo "sha=$(sha256sum "$RUNNER_TEMP/plugin.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - name: Verify in disposable sessions without publishing credentials
+        run: |
+          set -euo pipefail
+          npm test
+          sudo apt-get update
+          sudo apt-get install -y keyutils python3-pexpect
+          cd integrations/dsh
+          npm install --ignore-scripts --no-audit --no-fund --no-save @deepseek-ai/dsh@0.4.0-rc.2
+          export PATH="$(dirname "$(command -v node)"):$PWD/node_modules/.bin:/usr/bin:$PATH"
+          test "$(node -v)" = v24.24.0
+          keyctl session - env PASS_ISOLATED_KEYRING=1 npm test
+          keyctl session - bash verify.sh "$RUNNER_TEMP/plugin.tgz"
+          echo "${{ steps.pack.outputs.sha }}  $RUNNER_TEMP/plugin.tgz" | sha256sum -c -
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: verified-dsh-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin.tgz
+          if-no-files-found: error
+  publish:
+    needs: qualify
+    runs-on: ubuntu-24.04
+    environment: npm-production
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/verified
+      - name: Publish verified archive only
+        env:
+          SHA: ${{ needs.qualify.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/verified"
+          echo "$SHA  plugin.tgz" | sha256sum -c -
+          version="${GITHUB_REF_NAME#dsh-v}"
+          [[ "$version" =~ ^0\.1\.0-alpha\.[1-9][0-9]*$ ]]
+          test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).name")" = '@fundlix/dsh-pass'
+          test "$(tar -xOf plugin.tgz package/package.json | node -p "JSON.parse(require('fs').readFileSync(0)).version")" = "$version"
+          prev=$(npm view @fundlix/dsh-pass dist-tags.next --prefer-online)
+          [[ "$prev" =~ ^0\.1\.0-alpha\.[1-9][0-9]*$ ]]
+          if [[ "$prev" != "$version" ]]; then
+            node -e 'if (BigInt(process.argv[1]) >= BigInt(process.argv[2])) process.exit(1)' "${prev##*.}" "${version##*.}"
+            npm publish ./plugin.tgz --tag next --access public --provenance --ignore-scripts --fetch-retries=0
+          fi
+  consumer:
+    needs: [qualify, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - name: Read back anonymous package and next tag
+        env:
+          SHA: ${{ needs.qualify.outputs.sha }}
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          version="${GITHUB_REF_NAME#dsh-v}"
+          for delay in 0 5 10 20 30 60; do
+            sleep "$delay"
+            if [[ "$(npm view @fundlix/dsh-pass dist-tags.next --prefer-online --fetch-retries=0)" == "$version" ]]; then
+              file=$(npm pack "@fundlix/dsh-pass@$version" --silent --ignore-scripts)
+              echo "$SHA  $file" | sha256sum -c -
+              npm install "./$file" --ignore-scripts --no-audit --no-fund
+              node_modules/.bin/fundlix-dsh-memory help
+              exit 0
+            fi
+          done
+          exit 1

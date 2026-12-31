@@ -70,3 +70,25 @@ version, `next`, SHA-256, SHA-512 integrity and bytes, then installs the exact
 downloaded archive offline into an anonymous empty consumer and exercises SDK,
 CLI and selected stdio. A failed consumer may be retried; its job has no upload
 permission. No stable or real-data release is authorized by this workflow.
+
+## Separate DSH bundle releases
+
+The root workflow only publishes `@fundlix/pass`. The plugin has its own
+`publish-dsh.yml` and `dsh-v0.1.0-alpha.N` tag namespace. Ordinary pushes,
+PRs and core release tags cannot initiate a DSH publication.
+
+After the first approved plugin release, protect the `dsh-v*` tags against
+unauthorized creation, deletion and modification. Permit this tag pattern
+in the repository's `npm-production` environment. Configure npm trusted
+publishing on **@fundlix/dsh-pass only** for GitHub Actions, owner
+`hpoenixf`, repo `fundlix-pass`, workflow `publish-dsh.yml`, environment
+`npm-production`, with direct publish enabled. Verify the settings on both
+services before tagging. This file does not establish those permissions.
+
+For subsequent releases, merge a reviewed plugin version and its exact file
+allowlist on main. Create a fresh protected tag matching the plugin version.
+Qualification on Ubuntu requires kernel keyrings and runs the packaged
+DSH Web and terminal checks in isolated sessions. Only the publish job has
+OIDC permission. The consumer job checks the public next tag and tarball.
+Do not rerun an ambiguous publication until the registry has been checked.
+A matching existing next version skips the upload but must pass readback.
