@@ -92,7 +92,7 @@ In a new top-level session ask for `pass_request`. Verify the code in a
 separate terminal and type `SHARE` only after reviewing the complete record.
 Use `pass_status`, then ask for `pass_read`. OpenCode 2.0.6 exposes its native
 permission check through the built-in `question` tool. Choose **Allow once**
-for that permission and then **Allow once** in the **Pass · pass_read** field under **Questions**
+for that permission and then **Allow once** under **Questions** when asked to send the selected Pass memory
 to send the selected text to the current model. The first permission alone
 cannot release a record. An always reply, a refusal, dismissal, missing
 permission events, disabled questions or a changed session prevent delivery.
@@ -101,7 +101,7 @@ their existing policy. Child, forked and archived sessions cannot request or rea
 
 OpenCode 2 请用上面的目录启动命令。先在终端核对全文并输入 `SHARE`，
 再在同一会话请求 `pass_read`。宿主会先询问 `question` 权限，选仅允许一次，
-再在 Questions 的 Pass · pass_read 字段选择「仅允许一次」（Allow once）。不要在自填框输入口令、正文或 SHARE。中断后若仍有旧提示，直接关闭。拒绝或取消不会交付正文，原授权可能仍有效。
+再核对 Questions 中的 Pass 记忆交付提示，选择「仅允许一次」（Allow once）。不要在自填框输入口令、正文或 SHARE。中断后若仍有旧提示，直接关闭。拒绝或取消不会交付正文，原授权可能仍有效。
 用 `pass_clear` 撤销或清理过期请求，再用 `pass_request` 重新申请。
 退出独立进程即可移除本次加载。回退到插件 1.2.0 时请用 OpenCode 1.19.6。
 

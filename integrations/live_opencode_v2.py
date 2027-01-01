@@ -10,7 +10,7 @@ import urllib.request
 
 def check(oc, root, home, env, provider, approve, seen, mac):
     config = {
-        'plugins': [(root/'opencode').as_uri()],
+        'plugins': [str(root/'opencode')],
         'model': 'fixture/fixture', 'update': 'disable', 'share': 'disabled',
         'providers': {'fixture': {
             'package': '@opencode/ai/providers/openai-compatible', 'name': 'Fixture',
@@ -26,6 +26,9 @@ def check(oc, root, home, env, provider, approve, seen, mac):
                   OPENCODE_DISABLE_MODELS_FETCH='1')
     version = subprocess.check_output([oc, '--version'], cwd=home, env=env, text=True).strip()
     assert version == 'opencode v2.0.6', version
+    if mac:
+        interactive(oc, home, env, config, approve, seen)
+        seen.clear()
     with subprocess.Popen([oc, 'serve', '--hostname', '127.0.0.1', '--port', '0'],
                           cwd=home, env=server, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                           text=True) as proc:
@@ -146,3 +149,41 @@ def check(oc, root, home, env, provider, approve, seen, mac):
                 print(version, 'expiry, reapproval and read OK')
         finally:
             proc.terminate()
+
+
+def interactive(oc, home, env, config, approve, seen):
+    """Exercise the actual standalone TUI in the disposable profile."""
+    import pexpect
+    profile = dict(env, TERM='xterm-256color', COLORTERM='truecolor',
+                   OPENCODE_CONFIG_CONTENT=json.dumps(config), OPENCODE_CONFIG_PROJECT_DISABLE='1',
+                   OPENCODE_DISABLE_MODELS_FETCH='1', OPENCODE_DISABLE_AUTOUPDATE='1')
+    child = pexpect.spawn(oc, ['--standalone'], cwd=str(home), env=profile, encoding='utf8',
+                          dimensions=(38, 125), timeout=30)
+    try:
+        child.expect_exact('Ask anything')
+        child.expect_exact('fixture')
+        time.sleep(1)
+        child.send('pass_request')
+        time.sleep(.35)
+        child.send('\r')
+        child.expect_exact('Done')
+        code = re.search('share ([a-f0-9]{32})', json.dumps(seen))
+        assert code
+        approve(env, code[1])
+        child.send('pass_read')
+        time.sleep(.35)
+        child.send('\r')
+        child.expect_exact('Permission required')
+        child.expect_exact('Allow once')
+        assert 'paper kites' not in json.dumps(seen)
+        child.send('\r')
+        child.expect_exact('selected Pass memory')
+        child.expect_exact('Allow once')
+        assert 'paper kites' not in json.dumps(seen)
+        child.send('\x1b[B')
+        child.send('\r')
+        child.expect_exact('Done')
+        assert 'paper kites' in json.dumps(seen) and 'other fixture' not in json.dumps(seen)
+        print('OpenCode 2 standalone TUI showed both prompts and delivered only the approved fixture')
+    finally:
+        child.close(force=True)

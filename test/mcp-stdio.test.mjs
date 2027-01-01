@@ -422,6 +422,7 @@ test(
       'integrations/codex/hook.mjs',
       'integrations/opencode/index.mjs',
       'integrations/opencode/v2.mjs',
+      'integrations/opencode/tui.mjs',
       'integrations/opencode/worker.mjs',
       'docs/private-hosts.md',
 

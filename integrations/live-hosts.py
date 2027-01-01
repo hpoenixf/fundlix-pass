@@ -209,6 +209,11 @@ def persistent_codex(home,env,provider):
 
 def opencode(home, env, provider):
     assert oc
+    if mac:
+        # Avoid racing the v1 server's background dependency install on cold Macs.
+        subprocess.run(['npm', 'install', '--prefix', str(home/'.config/opencode'),
+                        '--ignore-scripts', '--no-fund', '--no-audit', '--save-exact',
+                        '@opencode-ai/plugin@1.19.6'], cwd=home, env=env, check=True, timeout=120)
     config = {'plugin':[(root/'opencode/index.mjs').as_uri()],
               'model':'fixture/fixture','small_model':'fixture/fixture',
               'enabled_providers':['fixture'], 'permission':{'*':'deny','pass_*':'allow','pass_read':'ask'},

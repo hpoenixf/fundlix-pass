@@ -43,7 +43,7 @@ In each additional shell set `work` to the printed absolute path, then run `sour
 | Same Mac | DSH Web 0.4.0-rc.2, pnpm 11.25.0, Chrome | Blank session, terminal approval, selection, clear, restart and removal. Standard included the selected text. Chat and minimal omitted it. No DSH model turn. |
 | Same Mac | Codex CLI 0.156.1 | Local marketplace, interactive hook review, persistent app-server, loopback model, status, pending receipt, one read, oversized refusal and clear |
 | Same Mac | OpenCode 1.19.6 ARM64 | Four native tools, child refusal, real permission rejection and approval, replay refusal and clear with a loopback model |
-| Same Mac | OpenCode 2.0.6 | Native directory plugin, one-time question permission and Pass form, fork refusal, cancellation, single delivery, clear and expiry with the loopback model. |
+| Same Mac | OpenCode 2.0.6 | Native directory plugin, interactive standalone TUI, one-time question permission and Pass form, fork refusal, cancellation, single delivery, clear and expiry with the loopback model. |
 | GitHub Actions | macos-15 ARM64 and ubuntu-24.04 | [Vault and restore in both directions](https://github.com/hpoenixf/fundlix-pass/actions/runs/53078236924). [Linux checks](https://github.com/hpoenixf/fundlix-pass/pull/101/checks) use Codex 0.180.0, OpenCode 1.19.6 and DSH Web. |
 
 ## Connect a host · 连接宿主

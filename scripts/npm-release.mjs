@@ -55,6 +55,7 @@ export function validate(pkg, tag) {
     'integrations/codex/hook.mjs',
     'integrations/opencode/index.mjs',
     'integrations/opencode/v2.mjs',
+    'integrations/opencode/tui.mjs',
     'integrations/opencode/worker.mjs'
   ]);
   assert.ok(pkg.files.every(path => adapters.has(path) || /^(src\/[a-z0-9/-]+\.mjs|docs\/[a-z0-9-]+\.md)$/u.test(path)));

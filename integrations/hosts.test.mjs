@@ -382,3 +382,27 @@ test('OpenCode 2 requires matching native permission and form, and releases inte
   assert.match(await run('request'), /unavailable/);
   assert.equal(readFileSync(log, 'utf8'), 'first request\nfirst read\nfirst request\nfirst clear\n');
 });
+
+test('OpenCode 2 refreshes only the Pass form without answering it', async t => {
+  const { out } = stage(t);
+  const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/tui.js')));
+  let created;
+  const calls = [];
+  const dispose = plugin.setup({ data: {
+    on(name, callback) {
+      assert.equal(name, 'form.created');
+      created = callback;
+      return () => { created = null; };
+    },
+    session: { form: {
+      invalidate: id => calls.push(['invalidate', id]),
+      sync: async id => calls.push(['sync', id])
+    } }
+  } });
+  for (const title of ['Other question', 'Pass · pass_read']) {
+    created({ data: { form: { sessionID: 'first', fields: [{ title }], metadata: { kind: 'question' } } } });
+  }
+  assert.deepEqual(calls, [['invalidate', 'first'], ['sync', 'first']]);
+  dispose();
+  assert.equal(created, null);
+});
