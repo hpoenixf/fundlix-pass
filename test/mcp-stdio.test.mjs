@@ -418,6 +418,7 @@ test(
       'docs/financial-document.md',
       'docs/task-handoff-experiment.md',
       'docs/mcp-stdio.md',
+      'docs/core-quickstart.md',
       'integrations/build-hosts.mjs',
       'integrations/codex/hook.mjs',
       'integrations/opencode/index.mjs',
@@ -479,6 +480,7 @@ test(
     assert.equal(installedPackage.publishConfig.registry, 'https://registry.npmjs.org/');
     assert.equal(installedPackage.license, 'MIT');
     assert.deepEqual(readFileSync(join(installed, 'LICENSE')), readFileSync(resolve('LICENSE')));
+    assert.deepEqual(readFileSync(join(installed, 'docs/core-quickstart.md')), readFileSync(resolve('docs/core-quickstart.md')));
     assert.equal(installedPackage.version, packageManifest.version);
     assert.match(installedPackage.version, /^\d+\.\d+\.\d+-alpha\.\d+$/u);
     assert.equal(installedPackage.dependencies, undefined);
