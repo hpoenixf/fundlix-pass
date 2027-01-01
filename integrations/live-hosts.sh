@@ -8,9 +8,9 @@ npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund @openai/codex
 export PATH="$deps/node_modules/.bin:$deps/node_modules/opencode-linux-x64/bin:$PATH"
 node host-release.mjs "$deps/release" --npm
 archive=$(npm pack "$deps/release" --pack-destination "$deps" --ignore-scripts --silent)
-npm install --offline --prefix "$deps/consumer" --ignore-scripts --no-audit --no-fund "$deps/$archive"
+npm install --offline --prefix "$deps/consumer" --ignore-scripts --no-audit --no-fund "${PASS_TEST_ARCHIVE:-$deps/$archive}"
 export PASS_INSTALLED_HOSTS="$deps/consumer/node_modules/@fundlix/pass-plugins"
-test "$("$deps/consumer/node_modules/.bin/fundlix-pass-memory" --version)" = 1.0.0
+test "$("$deps/consumer/node_modules/.bin/fundlix-pass-memory" --version)" = "$(node -p "require('$deps/release/package.json').version")"
 status=0
 exercise() {
 for host in codex opencode; do
