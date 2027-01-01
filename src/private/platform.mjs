@@ -2,20 +2,27 @@ import { constants as C, openSync, fstatSync, closeSync, lstatSync } from 'node:
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+export function supportedNode(version) {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) return false;
+  const [major, minor, patch] = version.split('.').map(Number);
+  return (major === 24 && minor >= 24) || (major === 26 && (minor > 11 || (minor === 11 && patch >= 1)));
+}
 export const macPreview = process.platform === 'darwin' && process.arch === 'arm64' &&
-  process.env.FUNDLIX_PASS_MACOS_PREVIEW !== '0' && /^24\./.test(process.versions.node) &&
-  Number(process.versions.node.split('.')[1]) >= 24;
+  process.env.FUNDLIX_PASS_MACOS_PREVIEW !== '0' && supportedNode(process.versions.node);
 
 const metadata = fileURLToPath(new URL('./mac-storage.py', import.meta.url));
-export function qualified(fd, home = false) {
+export const unchanged = (a, b) => ['dev','ino','mode','uid','nlink','ctimeNs'].every(k => a[k] === b[k]);
+function qualify(fds, args) {
   if (!macPreview) return false;
-  const st = fstatSync(fd, { bigint: true });
-  const result = spawnSync('/usr/bin/python3', ['-I', '-B', metadata, ...(home ? ['--home'] : [])], {
-    stdio: ['ignore', 'ignore', 'ignore', fd], timeout: 3000, env: { LC_ALL: 'C' }
+  const before = fds.map(fd => fstatSync(fd, { bigint: true }));
+  const result = spawnSync('/usr/bin/python3', ['-ISB', metadata, ...args], {
+    stdio: ['ignore', 'ignore', 'ignore', ...fds], timeout: 3000, env: { LC_ALL: 'C' }
   });
-  const current = fstatSync(fd, { bigint: true });
-  return result.status === 0 && ['dev','ino','mode','uid','nlink','ctimeNs'].every(k => current[k] === st[k]);
+  return result.status === 0 && fds.every((fd, i) => unchanged(before[i], fstatSync(fd, { bigint: true })));
 }
+export const qualified = (fd, home = false) => qualify([fd], home ? ['--home'] : []);
+export const qualifiedRead = (home, dir, lock, vault, agent) =>
+  qualify([home, dir, lock, vault, agent], ['--read']);
 
 export function localAPFS(path, home = false) {
   if (!macPreview) return false;

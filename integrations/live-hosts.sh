@@ -6,7 +6,7 @@ deps=$(mktemp -d)
 trap 'rm -rf "$deps"' EXIT
 if [[ $(uname) == Darwin ]]; then
   test "$(uname -m)" = arm64
-  test "$(node -v)" = v24.24.0
+  node --input-type=module -e "import { macPreview } from '../src/private/platform.mjs'; if (!macPreview) process.exit(1)"
   command -v codex
   codex --version
   npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund opencode-darwin-arm64@1.19.6

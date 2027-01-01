@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, chmodSync, statSync, symlinkSync, renameSync } from 'node:fs';
+import { mkdtempSync, realpathSync, rmSync, chmodSync, statSync, symlinkSync, renameSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { encode, decode, validateText, commit, transaction, token, readBytes, grantFor, selected, privateDir } from './vault.mjs';
@@ -12,7 +12,7 @@ const data = new Map([[id, 'fixture only: paper kites'], [other, 'fixture only: 
 const bytes = encode(data, pass);
 const { keys } = decode(bytes, pass);
 function setup(t) {
-  const root = mkdtempSync(join(tmpdir(), 'pass-test-'));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'pass-test-')));
   const previous = process.env.HOME;
   process.env.HOME = root;
   t.after(() => {

@@ -1,11 +1,12 @@
 // Desktop-only regression. Install the exact same helper under disposable HOME.
 import assert from 'node:assert/strict';
-import { spawn, spawnSync, execFile } from 'node:child_process';
+import cp, { execFileSync, spawn, spawnSync, execFile } from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { writeFileSync, readFileSync, unlinkSync, chmodSync, copyFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { linkSync, symlinkSync, existsSync, writeFileSync, readFileSync, unlinkSync, chmodSync, copyFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { channel, preflight, pendingCodex, approve, revoke, lock, sharingAvailable } from '../src/private/grants.mjs';
 import { privateDir, token, encode, decode, grantFor, commit, transaction, macPreview } from '../src/private/vault.mjs';
 import { registerPrivate } from './dsh/private-session.mjs';
@@ -43,6 +44,27 @@ try {
   assert.equal(spawnSync(agent, ['serve'], {cwd:dir, timeout:4000}).status, 1);
   assert.deepEqual(readFileSync(socket),bytes);
   unlinkSync(socket);
+  const serviceLock = join(dir, 'agent.lock');
+  function refused() {
+    const result = spawnSync(agent, ['serve'], { cwd: dir, env: {}, timeout: 4000 });
+    assert.equal(result.status, 1);
+    assert.ok(!existsSync(socket));
+  }
+  writeFileSync(serviceLock, '', { mode: 0o600 });
+  chmodSync(serviceLock, 0o644);
+  refused();
+  chmodSync(serviceLock, 0o600);
+  const alias = join(dir, 'alias');
+  linkSync(serviceLock, alias);
+  refused();
+  unlinkSync(alias);
+  execFileSync('/bin/chmod', ['+a', 'everyone allow read', serviceLock]);
+  refused();
+  execFileSync('/bin/chmod', ['-N', serviceLock]);
+  unlinkSync(serviceLock);
+  symlinkSync(join(dir, 'lock'), serviceLock);
+  refused();
+  unlinkSync(serviceLock);
   await start();
   const host = spawn(process.execPath,['-e','setInterval(()=>{}, 10000)']);
   const bound = channel('codex','short-lived',host.pid);
@@ -66,8 +88,45 @@ try {
   assert.throws(() => channel('codex','foreign').consume(ca));
   assert.throws(() => b.consume(ca));
   assert.throws(() => d.read(ca));
-  assert.equal(d.read(cd), 'paper kites');
-  assert.equal(d.read(cd), 'paper kites');
+  const spawnSyncOriginal = cp.spawnSync;
+  const times = [];
+  const calls = [];
+  let afterIPC;
+  cp.spawnSync = (file, ...args) => {
+    calls.push(file);
+    const result = spawnSyncOriginal(file, ...args);
+    if (file === agent) afterIPC?.();
+    return result;
+  };
+  syncBuiltinESMExports();
+  try {
+    for (let i = 0; i < 5; i++) {
+      calls.length = 0;
+      const start = performance.now();
+      assert.equal(d.read(cd), 'paper kites');
+      times.push(Math.round(performance.now() - start));
+      assert.deepEqual(calls, ['/usr/bin/python3', '/usr/bin/codesign', agent]);
+    }
+    afterIPC = () => writeFileSync(join(home, 'unrelated'), '');
+    assert.equal(d.read(cd), 'paper kites');
+    afterIPC = () => execFileSync('/bin/chmod', ['+a', 'everyone allow read', dir]);
+    try { assert.throws(() => d.read(cd)); }
+    finally { execFileSync('/bin/chmod', ['-N', dir]); }
+  } finally {
+    cp.spawnSync = spawnSyncOriginal;
+    syncBuiltinESMExports();
+  }
+  console.log('DSH synchronous read (ms)', times);
+  transaction(() => assert.throws(() => d.read(cd)));
+  for (const path of [home, dir, join(dir, 'lock'), join(dir, 'vault'), agent]) {
+    execFileSync('/bin/chmod', ['+a', 'everyone allow read', path]);
+    try {
+      assert.throws(() => d.read(cd));
+      assert.throws(() => b.approved(cb));
+      assert.throws(() => b.consume(cb));
+    } finally { execFileSync('/bin/chmod', ['-N', path]); }
+    assert.equal(d.read(cd), 'paper kites');
+  }
   assert.ok(revoke(cd));
   assert.throws(() => d.read(cd));
   assert.equal(b.consume(cb), 'paper kites');

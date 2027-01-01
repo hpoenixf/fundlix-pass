@@ -105,6 +105,11 @@ if __name__ == '__main__':
         if sys.argv[1:] == ['--probe']:
             load_libc()
             sys.exit(0)
+        if sys.argv[1:] == ['--read']:
+            # HOME, private directory, shared lock, vault, PassAgent. Only
+            # HOME can carry the single standard deny entry.
+            lib = load_libc()
+            sys.exit(0 if all(qualify(fd, lib, home=fd == 3) for fd in range(3, 8)) else 1)
         if sys.argv[1:] in ([], ['--home']):
             sys.exit(0 if qualify(3, home=len(sys.argv) == 2) else 1)
     except Exception:

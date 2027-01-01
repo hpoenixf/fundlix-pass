@@ -4,7 +4,7 @@ set -euo pipefail
 umask 077
 cd "$(dirname "$0")"
 test "$(uname -sm)" = "Darwin arm64"
-test "$(node -v)" = v24.24.0
+node --input-type=module -e "import { macPreview } from '../../src/private/platform.mjs'; if (!macPreview) process.exit(1)"
 
 root=$(mktemp -d)
 root=$(cd "$root" && pwd -P)

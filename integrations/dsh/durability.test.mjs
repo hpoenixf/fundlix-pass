@@ -3,16 +3,20 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { chmodSync, copyFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { backupNew, commit, decode, encode, privateDir, readBytes, token, transaction } from './vault.mjs';
+import { mkdirSync, existsSync, linkSync, symlinkSync, unlinkSync, chmodSync, copyFileSync, mkdtempSync, realpathSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { grantTransaction, readTransaction, backupNew, commit, decode, encode, privateDir, readBytes, token, transaction } from './vault.mjs';
 
 const password = Buffer.from('only-test-fixtures');
 const id = token();
 const oldBytes = encode(new Map([[id, 'first fixture']]), password);
 const newBytes = encode(new Map([[id, 'second fixture']]), password);
 
+function stagingDir() {
+  return process.platform === 'darwin' ? privateDir() : join(privateDir(), '.pass-staging');
+}
+
 function tempHome(t) {
-  const home = mkdtempSync(join(tmpdir(), 'pass-durability-'));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'pass-durability-')));
   const old = process.env.HOME;
   process.env.HOME = home;
   t.after(() => { process.env.HOME = old; rmSync(home, { recursive: true, force: true }); });
@@ -27,6 +31,7 @@ function interrupt(method, after, operation) {
     import { syncBuiltinESMExports } from 'node:module';
     const original = fs[${JSON.stringify(method)}];
     fs[${JSON.stringify(method)}] = (...args) => {
+      if (${method === 'fsyncSync'} && fs.fstatSync(args[0]).isDirectory()) return original(...args);
       if (${after}) original(...args);
       process.kill(process.pid, 'SIGKILL');
     };
@@ -46,10 +51,15 @@ for (const [method, after, replaced] of [
     tempHome(t);
     transaction(() => commit(oldBytes, true));
     interrupt(method, after, 'commit(data, false)');
+    const pending = () => readdirSync(stagingDir()).filter(f => f.startsWith('.pass-write-'));
+    assert.equal(pending().length, replaced ? 0 : 1);
     const bytes = transaction(() => readBytes());
+    assert.deepEqual(pending(), []);
     assert.ok(bytes.equals(replaced ? newBytes : oldBytes));
     assert.equal(decode(bytes, password).records.get(id), replaced ? 'second fixture' : 'first fixture');
     for (const file of readdirSync(privateDir())) {
+      if (file === '.pass-staging') { assert.deepEqual(readdirSync(stagingDir()), []); continue; }
+      assert.ok(!file.startsWith('.pass-write-'));
       assert.ok(!readFileSync(join(privateDir(), file)).includes('fixture'));
     }
     transaction(() => commit(newBytes, false));
@@ -104,4 +114,40 @@ test('truncated backup and failed retry never overwrite a previous snapshot', t 
     assert.throws(() => backupNew(backup, newBytes));
     assert.ok(readBytes(backup).equals(oldBytes));
   }
+});
+
+test('only a vault writer reclaims verified staging files without reading their contents', t => {
+  tempHome(t);
+  const dir = stagingDir();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const orphan = join(dir, '.pass-write-' + token() + '.tmp');
+  const other = join(privateDir(), 'backup');
+  const legacy = join(privateDir(), '.pass-write-' + token() + '.tmp');
+  if (process.platform === 'linux') writeFileSync(legacy, oldBytes, { mode: 0o600 });
+  writeFileSync(other, oldBytes, { mode: 0o600 });
+  writeFileSync(orphan, Buffer.alloc(2 * 1024 * 1024), { mode: 0o600 });
+  readTransaction(() => assert.ok(existsSync(orphan)));
+  grantTransaction(() => assert.ok(existsSync(orphan)));
+  const child = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    import { transaction } from './vault.mjs';
+    fs.readFileSync = () => { throw Error('unexpected staging read'); };
+    syncBuiltinESMExports();
+    transaction(() => {});
+  `], { cwd: import.meta.dirname });
+  assert.equal(child.status, 0, child.stderr.toString());
+  assert.ok(!existsSync(orphan));
+  for (const create of [linkSync, symlinkSync]) {
+    create(other, orphan);
+    assert.throws(() => transaction(() => {}));
+    assert.ok(existsSync(orphan));
+    unlinkSync(orphan);
+  }
+  writeFileSync(orphan, newBytes, { mode: 0o600 });
+  chmodSync(orphan, 0o644);
+  assert.throws(() => transaction(() => {}));
+  assert.deepEqual(readFileSync(orphan), newBytes);
+  assert.deepEqual(readBytes(other), oldBytes);
+  if (process.platform === 'linux') assert.deepEqual(readBytes(legacy), oldBytes);
 });

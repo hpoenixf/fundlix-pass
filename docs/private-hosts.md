@@ -4,6 +4,8 @@ For the Apple Silicon 1.2.1 source preview, see the [desktop guide](https://gith
 Use a persistent Codex process on macOS. Closing it retires the request, including before a later CLI resume.
 For OpenCode use the [2.0.6 directory](#opencode-206) or the [1.19.6 file](#opencode-1196).
 
+For builds from source after 1.2.1, the private CLI and coding plugins also accept Node 26.11.1 and later 26.x. Use Node 24.24.0 or later 24.x with the published 1.2.1 packages. On Linux the next writer removes interrupted writes inside `.pass-staging`. Older files named `.pass-write-*.tmp` in the vault root may be backups and are preserved.
+
 ## Published Linux adapters
 
 Codex CLI 0.180.0 and OpenCode 2.0.6 / 1.19.6 · Linux x64 · plugins 1.2.1.

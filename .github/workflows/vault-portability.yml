@@ -12,6 +12,7 @@ on:
       - 'integrations/dsh/pack.mjs'
       - 'integrations/dsh/package.json'
       - 'integrations/dsh/cli.test.mjs'
+      - 'integrations/dsh/private.test.mjs'
       - 'integrations/dsh/input-test.py'
       - 'integrations/dsh/durability.test.mjs'
       - '.github/workflows/vault-portability.yml'
@@ -67,6 +68,25 @@ jobs:
           path: ${{ runner.temp }}/fixture
           retention-days: 1
           if-no-files-found: error
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '26.11.1'
+          package-manager-cache: false
+      - name: Exercise plugin runtime on Node 26 without overriding TMPDIR
+        env:
+          FUNDLIX_PASS_LANG: zh
+        run: |
+          node integrations/vault-locks.mjs
+          (cd integrations/dsh && python3 input-test.py)
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            node --test integrations/dsh/{cli,private,durability}.test.mjs
+            node integrations/vault-agent.mjs "$RUNNER_TEMP/PassAgent"
+          else
+            sudo apt-get update
+            sudo apt-get install -y keyutils
+            keyctl session - env PASS_ISOLATED_KEYRING=1 node --test integrations/dsh/{cli,private,durability}.test.mjs
+            keyctl session - env PASS_ISOLATED_KEYRING=1 node --test integrations/hosts.test.mjs
+          fi
   restore:
     needs: vault
     strategy:
