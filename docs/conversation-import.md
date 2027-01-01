@@ -2,6 +2,15 @@
 
 This slice of [#2](https://github.com/hpoenixf/fundlix-pass/issues/2) makes the **original conversation collection** and the **derived memory proposal** separate, versioned local contracts. Preview is read-only and does not run a model or fetch any conversation. A separate explicit selection commit can persist narrowly eligible synthetic ordinary memories through the existing record service, still without storing the original archive. That service remains the only durable writer; there is no new datastore or second memory schema.
 
+## Internal boundary
+
+Both optional fixture format converters produce the same normalized archive.
+The existing `@fundlix/pass/conversation-import` subpath keeps its preparation,
+preview and converter exports. Ordinary SDK operations do not load either
+converter; the record service recomputes the same normalized extraction preview
+inside the existing confirmation transaction. This is an internal responsibility
+split, not new storage, permission, validation or raw-file authenticity.
+
 ## Try the actual offline CLI
 
 Use an initialized **synthetic** vault, for example the one created in the README:

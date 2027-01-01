@@ -429,6 +429,7 @@ test(
       'src/cli.mjs',
       'src/core/codec.mjs',
       'src/domain/records.mjs',
+      'src/domain/conversation.mjs',
       'src/domain/references.mjs',
       'src/import/conversation.mjs',
       'src/import/financial-document.mjs',
