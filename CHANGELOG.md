@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased · private memory
+## 1.2.2 · Faster private reads and crash recovery
 
 - Check all five Apple Silicon read descriptors in one Python process. Keep the shared lock, signature verification and per-call ACL checks. The foreground agent also validates its own lock before opening the socket. Stop the old agent and run `setup` again after upgrading.
 - Build Swift with a disposable module cache. Make the lock and crash tests independent of the shell language and the macOS temporary-directory alias.

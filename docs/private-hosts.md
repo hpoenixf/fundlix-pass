@@ -1,14 +1,14 @@
 # Pass private memory for local coding agents
 
-For the Apple Silicon 1.2.1 source preview, see the [desktop guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).
+For the Apple Silicon 1.2.2 source preview, see the [desktop guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).
 Use a persistent Codex process on macOS. Closing it retires the request, including before a later CLI resume.
 For OpenCode use the [2.0.6 directory](#opencode-206) or the [1.19.6 file](#opencode-1196).
 
-For builds from source after 1.2.1, the private CLI and coding plugins also accept Node 26.11.1 and later 26.x. Use Node 24.24.0 or later 24.x with the published 1.2.1 packages. On Linux the next writer removes interrupted writes inside `.pass-staging`. Older files named `.pass-write-*.tmp` in the vault root may be backups and are preserved.
+Use Node 24.24.0 or later 24.x, or Node 26.11.1 or later 26.x. On Linux the next writer removes interrupted writes inside `.pass-staging`. Older files named `.pass-write-*.tmp` in the vault root may be backups and are preserved.
 
 ## Published Linux adapters
 
-Codex CLI 0.180.0 and OpenCode 2.0.6 / 1.19.6 · Linux x64 · plugins 1.2.1.
+Codex CLI 0.180.0 and OpenCode 2.0.6 / 1.19.6 · Linux x64 · plugins 1.2.2.
 Both adapters and the terminal CLI ship together via npm. The npm SDK remains
 a separate preview. This release supports short, low-sensitivity preferences only.
 Start with invented records. Never share credentials, private conversations,
@@ -21,7 +21,7 @@ record after reading. Clearing prevents future reads only.
 
 ## Install and enable
 
-With Node 24.24.x, keyutils, util-linux and systemd
+With a supported Node version, keyutils, util-linux and systemd
 password tools installed, use a fresh private directory outside the project.
 
 ```bash
@@ -32,10 +32,10 @@ export FUNDLIX_PASS_PRIVATE=1
 export FUNDLIX_PASS_LANG=en
 export PASS_BUILD="$(mktemp -d "$HOME/pass-plugins.XXXXXXXX")"
 npm install --prefix "$PASS_BUILD" --ignore-scripts --save-exact \
-  @fundlix/pass-plugins@1.2.1
+  @fundlix/pass-plugins@1.2.2
 export PATH="$PASS_BUILD/node_modules/.bin:$PATH"
 export PASS_PLUGINS="$PASS_BUILD/node_modules/@fundlix/pass-plugins"
-fundlix-pass-memory --version  # 1.2.1
+fundlix-pass-memory --version  # 1.2.2
 fundlix-pass-memory doctor
 ```
 
@@ -95,7 +95,7 @@ separate terminal and type `SHARE` only after reviewing the complete record.
 Use `pass_status`, then ask for `pass_read`. OpenCode 2.0.6 exposes its native
 permission check through the built-in `question` tool. Choose **Allow once**
 for that permission and then **Allow once** under **Questions** when asked to send the selected Pass memory
-to send the selected text to the current model. The first permission alone
+to the current model. The first permission alone
 cannot release a record. An always reply, a refusal, dismissal, missing
 permission events, disabled questions or a changed session prevent delivery.
 Do not use auto-approval or a noninteractive client. Never enter a password, record or SHARE in this form. If an interrupted prompt remains visible, dismiss it. A late reply cannot authorize the next call. Other questions keep
@@ -140,7 +140,7 @@ OpenCode without the temporary configuration. Keep the vault and backups.
 
 ## Upgrade and rollback
 
-Keep the 1.2.0 archive for rollback. Lock active grants, quit both hosts and keep the old installation. Remove
+Keep the 1.2.1 archive and Node 24.24.0 for rollback. Lock active grants, quit both hosts and keep the old installation. Remove
 the old Codex plugin and marketplace using `codex plugin remove pass@fundlix`
 and `codex plugin marketplace remove fundlix` if registered by this installation.
 Install in a fresh directory and review hook trust again. For rollback, repeat
