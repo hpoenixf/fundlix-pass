@@ -20,7 +20,7 @@ then choose what another assistant receives.
 
 ## Choose your assistant
 
-**1.2.0 supports Linux x64 and offers an [Apple Silicon source preview](docs/mac-desktop.md).**
+**1.2.1 supports Linux x64 and offers an [Apple Silicon source preview](docs/mac-desktop.md).**
 On macOS, use fictional data in a temporary home on local APFS. Run
 `fundlix-pass-memory setup` or `fundlix-dsh-memory setup` to compile the
 shared Swift service locally. Run `doctor`, then keep `serve` open for sharing.
@@ -31,12 +31,12 @@ the adapter you need; the general SDK and MCP remain separate experiments.
 
 | Entry point | Published version | Get started |
 | --- | --- | --- |
-| DeepSeek Harness (DSH Web) | [1.2.0](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.0) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
-| Codex CLI / OpenCode | [1.2.0](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.0) | [Install both adapters from one package](docs/private-hosts.md) |
+| DeepSeek Harness (DSH Web) | [1.2.1](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.1) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
+| Codex CLI / OpenCode | [1.2.1](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.1) | [Install both adapters from one package](docs/private-hosts.md) |
 | General SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [Synthetic preview](#npm-preview--npm-实验预览) |
 
 The published host adapters target trusted, single-user Linux machines (DSH Web
-0.4.0-rc.2, Codex CLI 0.180.0, OpenCode 1.19.6). Store a fictional preference in
+0.4.0-rc.2, Codex CLI 0.180.0, OpenCode [2.0.6](docs/private-hosts.md#opencode-206) and 1.19.6). Store a fictional preference in
 the encrypted local vault, approve it yourself in the terminal, and let the
 requesting session read only that selected record. No model or account is
 needed for local vault management. DSH can reuse a selection during its grant

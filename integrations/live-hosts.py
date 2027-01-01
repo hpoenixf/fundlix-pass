@@ -209,6 +209,11 @@ def persistent_codex(home,env,provider):
 
 def opencode(home, env, provider):
     assert oc
+    if mac:
+        # Avoid racing the v1 server's background dependency install on cold Macs.
+        subprocess.run(['npm', 'install', '--prefix', str(home/'.config/opencode'),
+                        '--ignore-scripts', '--no-fund', '--no-audit', '--save-exact',
+                        '@opencode-ai/plugin@1.19.6'], cwd=home, env=env, check=True, timeout=120)
     config = {'plugin':[(root/'opencode/index.mjs').as_uri()],
               'model':'fixture/fixture','small_model':'fixture/fixture',
               'enabled_providers':['fixture'], 'permission':{'*':'deny','pass_*':'allow','pass_read':'ask'},
@@ -328,7 +333,11 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127
                            check=True,timeout=200)
             agent = subprocess.Popen([helper,'serve'],cwd=helper.parent,env=env,stdout=subprocess.PIPE)
             assert agent.stdout.readline().startswith(b'Pass agent ready')
-        if os.environ.get('PASS_HOST') == 'codex':
+        if os.environ.get('PASS_HOST') == 'opencode2':
+            from live_opencode_v2 import check
+            assert isolated
+            check(oc, root, home, env, provider, approve, seen, mac)
+        elif os.environ.get('PASS_HOST') == 'codex':
             check_codex(home,env,provider)
         else:
             opencode(home,env,provider)

@@ -284,3 +284,125 @@ test('OpenCode retries an unconfirmed clear without allowing a read or a new req
     cwd: home, env: { HOME: home, FUNDLIX_PASS_NODE: process.execPath, FUNDLIX_PASS_PRIVATE: '1', FUNDLIX_PASS_LANG: 'en' }
   });
 });
+
+test('OpenCode 2 requires matching native permission and form, and releases interrupted operations', async t => {
+  const { out, home } = stage(t);
+  const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/server.js')));
+  for (const [name, value] of Object.entries({ HOME: home, FUNDLIX_PASS_NODE: process.execPath, FUNDLIX_PASS_LANG: 'en', FUNDLIX_PASS_PRIVATE: '1' })) {
+    const prior = process.env[name];
+    t.after(() => { if (prior === undefined) delete process.env[name]; else process.env[name] = prior; });
+    process.env[name] = value;
+  }
+  const log = join(home, 'calls');
+  writeFileSync(join(out, 'opencode/worker.mjs'), `
+    import { appendFileSync, readFileSync } from 'node:fs';
+    const {action, session} = JSON.parse(readFileSync(0));
+    appendFileSync(process.env.HOME + '/calls', session + ' ' + action + '\\n');
+    console.log(JSON.stringify({code:'fixture',text:action}));
+  `);
+  const { Readable } = await import('node:stream');
+  const events = new Readable({ objectMode: true, read() {} });
+  const tools = {};
+  let hook, ask;
+  const info = { id: 'first', time: {} };
+  let lookup = () => info;
+  const dispose = await plugin.setup({
+    event: { subscribe: () => events },
+    permission: { hook: (name, fn) => { assert.equal(name, 'evaluate'); hook = fn; } },
+    session: { get: () => lookup() },
+    tool: { transform: fn => fn({
+      get: name => name === 'question' && { execute: (...args) => ask(...args) },
+      add: tool => { tools[tool.name] = tool; }
+    }) }
+  });
+  t.after(() => events.destroy());
+  let seq = 0;
+  const run = async (name, input = {}) => (await tools['pass_'+name].execute(input, {
+    sessionID: 'first', id: 'call-'+ ++seq, messageID: 'message-'+seq, agent: 'build'
+  })).content;
+  const emit = (type, data = {}) => events.push({ type, data: { sessionID: 'first', ...data } });
+  const interrupt = () => emit('session.execution.interrupted');
+  for (const data of [{ ...info, parentID: 'p' }, { ...info, fork: {} }, { ...info, time: { archived: 1 } }, { id: 'first' }, { ...info, id: 'other' }]) {
+    lookup = () => data;
+    assert.match(await run('request'), /unavailable/);
+  }
+  const blocked = Promise.withResolvers();
+  lookup = () => blocked.promise;
+  const early = run('request');
+  interrupt();
+  assert.match(await early, /unavailable/);
+  blocked.resolve(info);
+  lookup = () => info;
+  assert.equal(await run('request'), 'request');
+  assert.match(await run('read', { sessionID: 'other' }), /unavailable/);
+  const tick = () => new Promise(resolve => setImmediate(resolve));
+  const yes = { output: { answers: [['Allow once']] } };
+  function confirm(change = {}) {
+    return async (_, call) => {
+      const source = { type: 'tool', messageID: call.messageID, id: call.id };
+      const event = { sessionID: call.sessionID, action: 'question', source, effect: 'allow' };
+      hook(event);
+      if (event.effect !== 'ask') return {};
+      emit('permission.asked', { ...event, id: 'per_test', ...change.request });
+      emit('permission.replied', { requestID: 'per_test', reply: 'once', ...change.reply });
+      await tick();
+      return change.answer ?? yes;
+    };
+  }
+  for (const change of [
+    { request: { action: 'other' } }, { request: { source: { id: 'other' } } },
+    { reply: { requestID: 'other' } }, { reply: { sessionID: 'other' } },
+    { reply: { reply: 'always' } }, { reply: { reply: 'reject' } },
+    { answer: { output: { answers: [['Deny']] } } }
+  ]) {
+    ask = confirm(change);
+    assert.match(await run('read'), /cancelled/);
+  }
+  ask = async () => yes;
+  assert.match(await run('read'), /cancelled/);
+  const old = Promise.withResolvers(), started = Promise.withResolvers();
+  ask = async (_, call) => { started.resolve(call); return old.promise; };
+  const read = run('read');
+  const call = await started.promise;
+  for (const override of [{ effect: 'deny' }, { sessionID: 'other' }, { action: 'shell' }, { source: {} }]) {
+    const event = { action: 'question', sessionID: 'first', source: { ...call, type: 'tool' }, effect: 'allow', ...override };
+    hook(event);
+    assert.equal(event.effect, override.effect ?? 'allow');
+  }
+  assert.match(await run('read'), /unavailable/);
+  interrupt();
+  assert.match(await read, /cancelled/);
+  assert.equal(readFileSync(log, 'utf8'), 'first request\n');
+  ask = confirm();
+  assert.equal(await run('read'), 'read');
+  old.resolve(yes);
+  assert.match(await run('read'), /No Pass request/);
+  assert.equal(await run('request'), 'request');
+  await dispose();
+  assert.match(await run('request'), /unavailable/);
+  assert.equal(readFileSync(log, 'utf8'), 'first request\nfirst read\nfirst request\nfirst clear\n');
+});
+
+test('OpenCode 2 refreshes only the Pass form without answering it', async t => {
+  const { out } = stage(t);
+  const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/tui.js')));
+  let created;
+  const calls = [];
+  const dispose = plugin.setup({ data: {
+    on(name, callback) {
+      assert.equal(name, 'form.created');
+      created = callback;
+      return () => { created = null; };
+    },
+    session: { form: {
+      invalidate: id => calls.push(['invalidate', id]),
+      sync: async id => calls.push(['sync', id])
+    } }
+  } });
+  for (const title of ['Other question', 'Pass · pass_read']) {
+    created({ data: { form: { sessionID: 'first', fields: [{ title }], metadata: { kind: 'question' } } } });
+  }
+  assert.deepEqual(calls, [['invalidate', 'first'], ['sync', 'first']]);
+  dispose();
+  assert.equal(created, null);
+});
