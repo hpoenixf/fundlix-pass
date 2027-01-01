@@ -1,7 +1,43 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { selected, check, token, grantTransaction } from './vault.mjs';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { lstatSync } from 'node:fs';
+import { selected, check, token, grantTransaction, readTransaction, readBytes, privateDir, macPreview, localAPFS } from './vault.mjs';
 
+// The reviewed native executable is installed separately in the owner's
+// private directory. Never resolve it via PATH or a project/environment hook.
+function nativeEndpoint() {
+  check(macPreview);
+  const cwd = join(homedir(), '.fundlix-private');
+  const bin = join(cwd, 'PassAgent');
+  const dir = lstatSync(cwd), st = lstatSync(bin);
+  check(dir.isDirectory() && (dir.mode & 0o7777) === 0o700 && dir.uid === process.getuid() &&
+    st.isFile() && st.uid === process.getuid() && st.nlink === 1 && (st.mode & 0o7777) === 0o700);
+  check(localAPFS(cwd));
+  return { bin, cwd, env: { LC_ALL: 'C' } };
+}
+export function serve() {
+  const { bin, cwd, env } = nativeEndpoint();
+  check(cwd === privateDir());
+  process.chdir(cwd);
+  process.execve(bin, [bin, 'serve'], env);
+}
+function native(action, code, target, grant, owner) {
+  const { bin, cwd, env } = nativeEndpoint();
+  const input = Buffer.from(JSON.stringify({ action, code, target, grant, owner }));
+  try {
+    const r = spawnSync(bin, [], { cwd, env, input, maxBuffer: 2048, timeout: 1200, killSignal: 'SIGKILL' });
+    try {
+      check(r.status === 0);
+      return JSON.parse(r.stdout);
+    } finally { r.stdout?.fill(0); }
+  } finally { input.fill(0); }
+}
+export function sharingAvailable() {
+  if (process.platform === 'linux') return true;
+  try { return native('ping').ok === true; } catch { return false; }
+}
 const group = 'fundlix-pass-private-v2-' + process.getuid?.();
 // The plugin and the terminal must use the same system tool, regardless of
 // which project-local executables an npm script or the host adds to PATH.
@@ -68,8 +104,14 @@ function match(data, expected) {
   check(data.host === expected.host && data.binding === expected.binding);
   return data;
 }
-export function request(host, session) {
+export function request(host, session, owner) {
   const target = scope(host, session);
+  if (macPreview) {
+    const code = token();
+    check(native('request', code, target, undefined, host === 'dsh' ? process.pid : owner).ok);
+    return code;
+  }
+  check(process.platform === 'linux');
   return grantTransaction(() => {
     const code = token();
     put(code, 'request', target, 180);
@@ -83,12 +125,13 @@ export function request(host, session) {
   });
 }
 export function preflight(code) {
-  const { host, binding, until } = get(code, 'request');
+  const { host, binding, until } = macPreview ? native('preflight', code) : get(code, 'request');
   check(hosts.includes(host) && /^[a-f0-9]{64}$/.test(binding));
   return { host, binding, until };
 }
 export function pendingCodex(session) {
   const target = scope('codex', session);
+  if (macPreview) return { code: native('pending', undefined, target).code, fingerprint: target.binding.slice(0, 12) };
   return grantTransaction(() => {
     const { code } = get(target.binding.slice(0, 32), 'receipt');
     match(preflight(code), target);
@@ -96,6 +139,11 @@ export function pendingCodex(session) {
   });
 }
 export function approve(code, grant) {
+  if (macPreview) {
+    const { host, binding } = preflight(code);
+    check(native('approve', code, { host, binding }, grant).ok);
+    return;
+  }
   return grantTransaction(() => {
     const { host, binding } = preflight(code);
     retire(find(code, 'request'));
@@ -103,6 +151,7 @@ export function approve(code, grant) {
   });
 }
 export function revoke(code) {
+  if (macPreview) return native('revoke', code).revoked;
   return grantTransaction(() => {
     // Approval consumes the request before writing its grant under the same
     // lock. Prefer the live grant, and only inspect the request if needed.
@@ -113,6 +162,7 @@ export function revoke(code) {
   });
 }
 export function lock() {
+  if (macPreview) return check(native('lock').ok);
   return grantTransaction(() => {
     const id = ring();
     if (id) ctl(['clear', id]);
@@ -129,8 +179,31 @@ function retire(id) {
 
 // The adapter supplies the session from its host, never from tool arguments.
 // One-shot reads retire the grant before returning any text to the caller.
-export function channel(host, session) {
+export function channel(host, session, owner) {
   const target = scope(host, session);
+  if (macPreview) {
+    // The service serializes state transitions. A shared vault lock spans
+    // snapshot comparison and delivery. Revocation never waits on a TTY.
+    const access = (action, code) => readTransaction(() => {
+      const data = native(action, code, target);
+      const memory = selected(data);
+      check(data.until > Date.now());
+      return memory;
+    });
+    return {
+      request: () => request(host, session, owner),
+      pending: code => match(preflight(code), target).until,
+      approved: code => readTransaction(() => {
+        const { snapshot, until } = native('status', code, target);
+        check(createHash('sha256').update(readBytes()).digest('hex') === snapshot && until > Date.now());
+        return until;
+      }),
+      read: code => access('read', code),
+      consume: code => access('consume', code),
+      clear: code => native('clear', code, target).ok
+    };
+  }
+  check(process.platform === 'linux');
   const grant = code => match(get(code, 'grant'), target);
   return {
     request: () => request(host, session),

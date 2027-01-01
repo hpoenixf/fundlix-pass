@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 // exec --json can omit the block reason. Provide the same receipt as a
 // user-visible hook message. Never put an approved record in this field.
 const receipt = reason => ({ decision: 'block', reason, systemMessage: reason });
-const denied = receipt('Pass unavailable. Check the session, approval, expiry and Linux keyring.');
+const denied = receipt('Pass unavailable. Check the session, approval, expiry and sharing service.');
 export function handle(event, run = dispatch) {
   if (event?.hook_event_name !== 'UserPromptSubmit' || typeof event.prompt !== 'string') return {};
   const match = /^pass (request|status|read|clear)(?: ([a-f0-9]{32}))?$/.exec(event.prompt);

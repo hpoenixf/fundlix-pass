@@ -1,0 +1,125 @@
+// Desktop-only regression. Install the exact same helper under disposable HOME.
+import assert from 'node:assert/strict';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { once } from 'node:events';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { chmodSync, copyFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { channel, preflight, pendingCodex, approve, revoke, lock, sharingAvailable } from '../src/private/grants.mjs';
+import { privateDir, token, encode, decode, grantFor, commit, transaction, macPreview } from '../src/private/vault.mjs';
+import { registerPrivate } from './dsh/private-session.mjs';
+assert.ok(macPreview && process.argv[2]);
+const home = realpathSync(mkdtempSync(join(tmpdir(), 'pass-agent-')));
+process.env.HOME = home;
+const dir = privateDir();
+const agent = join(dir, 'PassAgent');
+copyFileSync(process.argv[2], agent);
+chmodSync(agent, 0o700);
+const pass = Buffer.from('only-fixture-test-records');
+const id = token(), records = new Map([[id, 'paper kites'], [token(), 'never share this']]);
+const bytes = encode(records, pass);
+const grant = grantFor(bytes, decode(bytes, pass).keys, id);
+transaction(() => commit(bytes, true));
+let server;
+async function start() {
+  server = spawn(agent, ['serve'], {cwd:dir, env:{}});
+  const ready = await Promise.race([once(server.stdout,'data'), once(server,'exit')]);
+  assert.match(String(ready[0]), /ready/);
+  assert.ok(sharingAvailable());
+}
+async function stop() {
+  const exit = once(server,'exit');
+  server.kill('SIGKILL');
+  await exit;
+  server = undefined;
+}
+try {
+  assert.ok(!sharingAvailable());
+  const a = channel('codex','thread'), b = channel('opencode','thread'), d = channel('dsh','thread');
+  assert.throws(a.request);
+  await start();
+  const ca = a.request(), cb = b.request(), cd = d.request();
+  assert.equal(pendingCodex('thread').code, ca);
+  assert.throws(() => pendingCodex('other'));
+  const requestTTL = preflight(ca).until - Date.now();
+  assert.ok(requestTTL > 170000 && requestTTL <= 180000);
+  for (const code of [ca,cb,cd]) approve(code, grant);
+  const grantTTL = a.approved(ca) - Date.now();
+  assert.ok(grantTTL > 290000 && grantTTL <= 300000);
+  assert.throws(() => approve(ca, grant));
+  assert.throws(() => pendingCodex('thread'));
+  assert.throws(() => channel('codex','foreign').consume(ca));
+  assert.throws(() => b.consume(ca));
+  assert.throws(() => d.read(ca));
+  assert.equal(d.read(cd), 'paper kites');
+  assert.equal(d.read(cd), 'paper kites');
+  assert.ok(revoke(cd));
+  assert.throws(() => d.read(cd));
+  assert.equal(b.consume(cb), 'paper kites');
+  assert.throws(() => b.consume(cb));
+  const execute = promisify(execFile);
+  const race = await Promise.all(Array.from({length:8}, async () => {
+    const r = await execute(process.execPath,['--input-type=module','-e',`
+      import {channel} from './src/private/grants.mjs';
+      try { console.log(channel('codex','thread').consume(process.argv[1])); } catch {console.log('denied')}
+    `,ca]);
+    return r.stdout.trim();
+  }));
+  assert.equal(race.filter(x => x==='paper kites').length, 1);
+  assert.equal(race.filter(x => x==='denied').length, 7);
+  for (const action of ['revoke','lock']) {
+    const pending = a.request();
+    const results = await Promise.all(['approve',action].map(async operation => {
+      const run = execute(process.execPath, ['--input-type=module','-e',`
+        import {approve,revoke,lock} from './src/private/grants.mjs';
+        import {readFileSync} from 'node:fs';
+        const {code,grant} = JSON.parse(readFileSync(0));
+        try { ${operation}(code,grant); console.log('ok') } catch {console.log('denied')}
+      `]);
+      run.child.stdin.end(JSON.stringify({code:pending,grant}));
+      return (await run).stdout.trim();
+    }));
+    assert.equal(results[1], 'ok');
+    assert.throws(() => a.consume(pending));
+    assert.throws(() => preflight(pending));
+  }
+  const one = a.request(), two = b.request();
+  approve(one,grant); lock();
+  assert.throws(() => a.consume(one));
+  assert.throws(() => approve(two,grant));
+  let cmd, context;
+  registerPrivate({commands:{register(c){cmd=c}},systemPrompt:{context(c){context=c}}});
+  const session = {};
+  const invoke = rawInput => cmd.handler({agent:{session},rawInput});
+  const brief = () => context.text({session});
+  const select = () => {
+    const code = invoke('request').text.match(/[0-9a-f]{32}/)[0];
+    approve(code,grant);
+    assert.equal(brief(),'');
+    assert.equal(invoke('select').kind,'success');
+    assert.match(brief(),/paper kites/);
+    return code;
+  };
+  const lost = select();
+  await stop();
+  assert.equal(brief(),'');
+  assert.equal(invoke('request').kind,'error');
+  await start();
+  assert.equal(brief(),'');
+  assert.equal(revoke(lost),false);
+  select();
+  server.kill('SIGSTOP');
+  const begin = performance.now();
+  assert.equal(brief(),'');
+  assert.ok(performance.now()-begin < 4500);
+  server.kill('SIGCONT');
+  assert.equal(brief(),'');
+  select();
+  transaction(() => commit(encode(records, pass), false));
+  assert.equal(brief(),'');
+  console.log('Desktop agent: deadlines, scope, cancellation, contention, unavailable/stalled/restarted service and rewrite passed');
+} finally {
+  if (server) await stop();
+  rmSync(home,{recursive:true,force:true});
+}

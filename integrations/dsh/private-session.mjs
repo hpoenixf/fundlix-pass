@@ -1,6 +1,6 @@
 import { msg } from '../../src/private/locale.mjs';
 import { token } from './vault.mjs';
-import { channel, preflight, request as issue } from '../../src/private/grants.mjs';
+import { channel, sharingAvailable, preflight, request as issue } from '../../src/private/grants.mjs';
 export { approve, keyctl, lock, revoke, preflight } from '../../src/private/grants.mjs';
 
 export const request = () => issue('dsh', token());
@@ -20,7 +20,7 @@ export function registerPrivate(ctx) {
       const action = rawInput.trim() || 'status';
       try {
         if (action === 'request') {
-          if (process.platform !== 'linux') return error(msg('私人记忆分享仅支持 Linux。请在 Linux 本机运行 fundlix-dsh-memory doctor。', 'Sharing requires Linux. Run fundlix-dsh-memory doctor locally.'));
+          if (!sharingAvailable()) return error(msg('授权服务不可用，请运行 fundlix-dsh-memory doctor。', 'Sharing unavailable. Run fundlix-dsh-memory doctor locally.'));
           stop(session);
           const access = channel('dsh', token());
           const code = access.request();
@@ -32,7 +32,7 @@ export function registerPrivate(ctx) {
         if (action === 'clear') {
           if (!sessions.has(session)) return ok(msg('本会话已停止注入。当前没有待处理的申请或选中的记忆。历史副本仍可能保留。', 'Stopped future attachment. Nothing pending or selected. Previous copies may remain.'));
           const revoked = stop(session);
-          return ok(msg('本会话已停止注入。', 'Stopped future attachment. ') + (revoked ? msg('已撤销。', 'Revoked. ') : msg('未确认内核撤销，可在终端执行 lock。', 'Kernel revocation unconfirmed. Run lock in the terminal. ')) + msg('历史副本仍可能保留。', 'Previous copies may remain.'));
+          return ok(msg('本会话已停止注入。', 'Stopped future attachment. ') + (revoked ? msg('已撤销。', 'Revoked. ') : msg('未确认撤销，可在终端执行 lock。', 'Service revocation unconfirmed. Run lock in the terminal. ')) + msg('历史副本仍可能保留。', 'Previous copies may remain.'));
         }
         if (action === 'help') return ok(msg('/pass request → 终端确认 → /pass select → /pass clear', '/pass request → terminal approval → /pass select → /pass clear'));
         if (!['select', 'status'].includes(action)) return error(msg('未知命令。使用 /pass help 查看分享步骤。', 'Unknown command. Use /pass help.'));
@@ -54,8 +54,8 @@ export function registerPrivate(ctx) {
           msg('。仅支持可选上下文的预设会附带原文。用 /pass clear 停止分享。', '. Only presets with optional context can attach it. Stop with /pass clear.'));
       } catch {
         if (sessions.get(session)?.active) stop(session);
-        if (action === 'request') return error(msg('无法创建请求。请检查 keyutils 和 Linux 会话密钥环，运行 fundlix-dsh-memory doctor。', 'Cannot create request. Check keyutils and the Linux session keyring with fundlix-dsh-memory doctor.'));
-        return error(msg('授权未就绪、已过期或原库已变更。请核对同一密钥环中的终端授权，必要时重新 /pass request。', 'Grant missing, expired or vault changed. Check the terminal session or start again with /pass request.'));
+        if (action === 'request') return error(msg('无法创建请求。请检查授权服务，运行 fundlix-dsh-memory doctor。', 'Cannot create request. Check the sharing service with fundlix-dsh-memory doctor.'));
+        return error(msg('授权未就绪、已过期或原库已变更。请核对终端授权，必要时重新 /pass request。', 'Grant missing, expired or vault changed. Check the terminal session or start again with /pass request.'));
       }
     }
   });

@@ -8,7 +8,7 @@ function invoke(node, payload, signal) {
   return new Promise((resolve, reject) => {
     const child = execFile(node, [worker], {
       signal, timeout: 15000, maxBuffer: 65536, cwd: '/', encoding: 'utf8',
-      env: { HOME: process.env.HOME, LANG: process.env.LANG, FUNDLIX_PASS_LANG: process.env.FUNDLIX_PASS_LANG }
+      env: { FUNDLIX_PASS_MACOS_PREVIEW: process.env.FUNDLIX_PASS_MACOS_PREVIEW, HOME: process.env.HOME, LANG: process.env.LANG, FUNDLIX_PASS_LANG: process.env.FUNDLIX_PASS_LANG }
     }, (err, stdout) => {
       if (err) return reject(err);
       try { resolve(JSON.parse(stdout)); } catch (e) { reject(e); }

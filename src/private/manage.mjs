@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { accessSync, constants, statSync, lstatSync } from 'node:fs';
 import { localAPFS, macPreview, check, commit, decode, encode, ensureNewVault, grantFor, Guidance, readBytes, token,
   transaction, readTransaction, validateText, backupNew } from './vault.mjs';
-import { pendingCodex, preflight, approve, keyctl, lock, revoke } from './grants.mjs';
+import { serve, sharingAvailable, pendingCodex, preflight, approve, keyctl, lock, revoke } from './grants.mjs';
 
 export function run(command, version) {
   const [action, argument, last] = process.argv.slice(2);
@@ -40,18 +40,18 @@ export function run(command, version) {
   }
   const msg = (zh, en) => translate(zh, en).replaceAll('fundlix-pass-memory', command);
   const usage = [
-    command + ' ' + version + (macPreview ? msg(' · macOS 本机库预览（不能分享）', ' · macOS vault preview (no sharing)') : msg(' · Linux 本机加密记忆', ' · Linux local encrypted memory')),
+    command + ' ' + version + (macPreview ? msg(' · macOS 本机库预览', ' · macOS vault preview') : msg(' · Linux 本机加密记忆', ' · Linux local encrypted memory')),
     msg('首次使用   doctor → init → add → list → backup FILE → verify-backup FILE', 'Start   doctor → init → add → list → backup FILE → verify-backup FILE'),
     msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
     msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
-    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.')] : [
-    msg('会话分享   share [ID] CODE | revoke CODE | lock（仅当前内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current kernel session only)'),
-    msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID')]),
+    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.'), msg('启动本机授权服务   serve（前台）', 'Start local sharing   serve (foreground)')] : []),
+    msg('会话分享   share [ID] CODE | revoke CODE | lock（当前授权服务或内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current agent or kernel session)'),
+    msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID'),
     msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
     msg('示例   fundlix-pass-memory doctor', 'Example   fundlix-pass-memory doctor')
   ].join('\n');
   const terminal = msg('请在本机交互终端直接运行，勿使用管道、重定向或聊天输入口令。', 'Use a local interactive terminal. No pipes, redirects or chat.');
-  const ringHelp = msg('请检查 keyutils 和 Linux 会话密钥环，确保与宿主在同一授权终端中运行。', 'Check keyutils and use the same Linux session keyring as the host.');
+  const ringHelp = macPreview ? msg('检查 PassAgent 并在单独终端运行 fundlix-pass-memory serve。', 'Check PassAgent and run fundlix-pass-memory serve in a separate terminal.') : msg('请检查 keyutils 和 Linux 会话密钥环，确保与宿主在同一授权终端中运行。', 'Check keyutils and use the same Linux session keyring as the host.');
 
   function ask(label, visible = false) {
     if (macPreview) {
@@ -105,7 +105,7 @@ export function run(command, version) {
       console.log(command, version, '· macOS arm64 · Node.js 24.24+ (<25)');
       console.log('Local APFS', local ? 'OK' : 'unavailable · check owner, ACL, local APFS and /usr/bin/python3 (xcode-select --install)');
       console.log('TTY', tty ? 'OK' : 'unavailable · ' + terminal);
-      console.log('Pass sharing (optional)', msg('未开放，仅限虚构数据测试。', 'disabled. Fixtures only.'));
+      console.log('Pass sharing (optional)', sharingAvailable() ? 'OK' : 'disabled · ' + ringHelp);
       if (!local || !tty) process.exitCode = 1;
       return;
     }
@@ -212,7 +212,7 @@ export function run(command, version) {
     if (!action || ['help', '--help', '-h'].includes(action)) return console.log(usage);
     if (process.argv.length === 3 && ['--version', '-v'].includes(action)) return console.log(version);
     if (action === 'doctor' && process.argv.length === 3) return doctor();
-    const nargs = { init: 0, list: 0, search: 0, add: 0, show: 1, replace: 1, remove: 1, rotate: 0,
+    const nargs = { ...(macPreview && { serve: 0 }), init: 0, list: 0, search: 0, add: 0, show: 1, replace: 1, remove: 1, rotate: 0,
       'pending-codex': 1, 'verify-backup': 1, backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };
     check(Object.hasOwn(nargs, action) && (interactive || process.argv.length === 3 + nargs[action]),
       msg('命令或参数有误。运行 fundlix-pass-memory --help 查看用法。', 'Invalid arguments. Run fundlix-pass-memory --help.'));
@@ -222,8 +222,9 @@ export function run(command, version) {
     if (action === 'share' || action === 'revoke') check(valid(action === 'share' ? code : id), msg('请核对 /pass request 给出的完整请求码。', 'Check the full request code from /pass request.'));
     check(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY, terminal);
     if (macPreview) {
-      check(!['pending-codex', 'lock', 'share', 'revoke'].includes(action),
-        msg('macOS 预览版不支持会话授权。', 'Session sharing disabled on macOS.'));
+      if (action === 'serve') return serve();
+      check(!['pending-codex', 'lock', 'share', 'revoke'].includes(action) || sharingAvailable(),
+        msg('本机分享服务未启动。', 'Session sharing disabled. ') + ringHelp);
       check(localAPFS(homedir(), true), msg('请检查本地 APFS、权限及 /usr/bin/python3（xcode-select --install）。', 'Check local APFS, permissions and /usr/bin/python3 (xcode-select --install).'));
       if (action === 'backup') check(localAPFS(dirname(id)));
       if (action === 'restore' || action === 'verify-backup') check(localAPFS(dirname(id)));
