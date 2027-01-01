@@ -157,6 +157,10 @@ final class Agent {
             return ok
         }
         if message.action == "revoke" { return ["revoked": records.removeValue(forKey: code) != nil] }
+        if message.action == "clear", records[code] == nil,
+           let scope = message.target, scope.host == "opencode", hex(scope.binding, 64) {
+            return ["absent": true]
+        }
         guard let row = records[code], row.live else { throw Failure.denied }
         if message.action == "preflight" && row.grant == nil {
             return ["host": row.target.host, "binding": row.target.binding, "until": row.until]

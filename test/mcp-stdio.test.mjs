@@ -437,6 +437,7 @@ test(
       'src/storage/generations.mjs',
       'src/private/cli.mjs',
       'src/private/grants.mjs',
+      'src/private/delivery.mjs',
       'src/private/locale.mjs',
       'src/private/terminal.mjs',
       'src/private/vault.mjs',

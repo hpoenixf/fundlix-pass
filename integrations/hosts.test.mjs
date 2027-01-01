@@ -1,18 +1,35 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { approve, channel, lock, pendingCodex, revoke } from '../src/private/grants.mjs';
 import { commit, decode, encode, grantFor, token, transaction } from '../src/private/vault.mjs';
 import { handle } from './codex/hook.mjs';
+import { contextText } from '../src/private/delivery.mjs';
+import { createHash } from 'node:crypto';
 import { dispatch } from '../src/private/host.mjs';
 
 const event = prompt => ({ hook_event_name: 'UserPromptSubmit', prompt, turn_id: 'turn', session_id: 'same' });
 test('Codex ignores prose, refuses subagent markers and limits context', () => {
+  for (const prompt of ['Pass request to the backend service please', 'pass status of the build to slack']) {
+    assert.deepEqual(handle(event(prompt)), {});
+  }
+  const id = token();
+  const sample = '纸"\\';
+  const exact = contextText(sample + 'a'.repeat(1500 - Buffer.byteLength(contextText(sample))));
+  assert.equal(Buffer.byteLength(exact), 1500);
+  const accepted = handle(event('pass read ' + id + ' \t'), (_host, _session, action, code) => {
+    assert.equal(action, 'read');
+    assert.equal(code, id);
+    return { text: exact };
+  });
+  assert.equal(accepted.hookSpecificOutput.additionalContext, exact);
+  assert.match(handle(event('pass read ' + id + ' more text')).reason, /Use pass/);
+  assert.match(handle(event('pass read ' + id), () => ({ text: exact + '!' })).reason, /consumed/);
   let calls = 0;
   const run = () => { calls++; return { text: '纸'.repeat(501) }; };
   const read = event('pass read ' + token());
@@ -53,11 +70,20 @@ test('OpenCode refuses child, missing and mismatched sessions before approval', 
   const { out } = stage(t);
   const { default: plugin } = await import(pathToFileURL(join(out, 'opencode/index.mjs')));
   // Preserve Node's native process.env so os.homedir() follows subsequent test homes.
-  for (const [name, value] of Object.entries({ FUNDLIX_PASS_NODE: process.execPath, FUNDLIX_PASS_PRIVATE: '1' })) {
+  for (const [name, value] of Object.entries({ FUNDLIX_PASS_NODE: process.execPath, FUNDLIX_PASS_PRIVATE: '1', FUNDLIX_PASS_LANG: 'en' })) {
     const prior = process.env[name];
     t.after(() => { if (prior === undefined) delete process.env[name]; else process.env[name] = prior; });
     process.env[name] = value;
   }
+  const instance = await plugin();
+  for (const info of [undefined, {}, { id: 42 }, { id: '../' }]) {
+    await instance.event({ event: { type: 'session.deleted', properties: { info } } });
+  }
+  await instance.event({});
+  process.env.FUNDLIX_PASS_LANG = 'zh';
+  assert.match(await instance.tool.pass_clear.execute({}, { sessionID: 'one' }), /本会话/);
+  assert.match((await plugin()).tool.pass_read.description, /读取/);
+  process.env.FUNDLIX_PASS_LANG = 'en';
   for (const data of [undefined, { id: 'other' }, { id: 'one', parentID: 'root' }]) {
     const { tool } = await plugin({ client: { session: { get: async () => ({ data }) } } });
     assert.equal(await tool.pass_request.execute({}, { sessionID: 'one' }), 'Pass unavailable.');
@@ -88,6 +114,22 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
     const { tool } = pluginInstance;
     const oc = (action, sessionID = 'same') => tool['pass_' + action].execute({}, { sessionID, ask: async () => {} });
     const codeOf = text => text.match(/share ([a-f0-9]{32})/)[1];
+    const name = 'pass-receipt-' + createHash('sha256').update('codex\0same').digest('hex').slice(0, 32);
+    const receipt = () => spawnSync('/usr/bin/keyctl', ['search', '@s', 'user', name]).status;
+    const access = channel('codex', 'same');
+    for (const stop of [revoke, access.clear, code => approve(code, grant)]) {
+      const older = access.request(), latest = access.request();
+      stop(older);
+      assert.equal(receipt(), 0);
+      assert.equal(pendingCodex('same').code, latest);
+      stop(latest);
+      assert.equal(receipt(), 1);
+      revoke(older);
+      revoke(latest);
+    }
+    const expired = codeOf(await oc('request'));
+    assert.ok(revoke(expired));
+    assert.match(await oc('clear'), /already inactive|已失效/);
     const a = codeOf(codex('pass request').reason);
     const b = codeOf(await oc('request'));
     assert.equal(pendingCodex('same').code, a);
@@ -193,4 +235,52 @@ test('DSH feedback survives a late mount, is scoped and follows the reply locale
   send('two', 'pass', { text: '等待批准' });
   dispose();
   assert.equal(timers.size, 0);
+});
+
+test('Codex hook runs through directory and file links, imports quietly and reports missing runtime', t => {
+  const { out, home } = stage(t);
+  const dir = join(home, 'linked');
+  const file = join(home, 'hook.mjs');
+  symlinkSync(out, dir);
+  symlinkSync(join(dir, 'codex/hook.mjs'), file);
+  const input = JSON.stringify(event('pass read bad'));
+  const env = { FUNDLIX_PASS_PRIVATE: '1', PLUGIN_ROOT: join(dir, 'codex') };
+  for (const path of [file, join(dir, 'codex/hook.mjs')]) {
+    assert.deepEqual(JSON.parse(execFileSync(process.execPath, [path], { env: {}, input })), {});
+    assert.match(JSON.parse(execFileSync(process.execPath, [path], { env, input })).reason, /Use pass/);
+    const imported = 'await import(process.argv[1]); process.stdout.write((await import("node:fs")).readFileSync(0))';
+    assert.equal(execFileSync(process.execPath, ['--input-type=module', '-e', imported, path], { env, input }).toString(), input);
+  }
+  const { command } = JSON.parse(readFileSync(join(dir, 'codex/hooks/hooks.json'))).hooks.UserPromptSubmit[0].hooks[0];
+  const run = overrides => JSON.parse(execFileSync('/bin/sh', ['-c', command], { env: { ...env, ...overrides }, input }));
+  for (const path of [undefined, 'node', file]) {
+    const result = run({ FUNDLIX_PASS_NODE: path });
+    assert.equal(result.decision, 'block');
+    assert.match(result.systemMessage, /FUNDLIX_PASS_NODE/);
+  }
+  assert.match(run({ FUNDLIX_PASS_NODE: process.execPath }).reason, /Use pass/);
+});
+
+test('OpenCode retries an unconfirmed clear without allowing a read or a new request', async t => {
+  const { home, out } = stage(t);
+  const worker = join(out, 'opencode/worker.mjs');
+  const id = token();
+  writeFileSync(worker, 'console.log(JSON.stringify({code:"' + id + '",text:"issued"}))');
+  const script = `
+    import assert from 'node:assert/strict';
+    import { writeFileSync } from 'node:fs';
+    import plugin from './plugins/opencode/index.mjs';
+    const { tool } = await plugin({client:{session:{get:async () => ({data:{id:'one'}})}}});
+    const run = action => tool['pass_' + action].execute({}, {sessionID:'one'});
+    assert.equal(await run('request'), 'issued');
+    writeFileSync('plugins/opencode/worker.mjs','process.exit(1)');
+    assert.match(await run('clear'), /unconfirmed/);
+    for (const action of ['read','request']) assert.match(await run(action), /Retry pass_clear/);
+    writeFileSync('plugins/opencode/worker.mjs', 'import fs from "node:fs"; console.log(JSON.stringify({text:JSON.parse(fs.readFileSync(0)).code}))');
+    assert.equal(await run('clear'), '${id}');
+    assert.match(await run('status'), /No Pass/);
+  `;
+  execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: home, env: { HOME: home, FUNDLIX_PASS_NODE: process.execPath, FUNDLIX_PASS_PRIVATE: '1', FUNDLIX_PASS_LANG: 'en' }
+  });
 });

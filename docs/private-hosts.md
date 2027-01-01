@@ -68,7 +68,12 @@ with the displayed code. Back in the same thread send `pass status CODE`,
 `pass read CODE` or `pass clear CODE`. Only read adds data to the model turn.
 The JSON-wrapped data is added as developer context. Use only trusted
 short fixtures. The adapter refuses output above 1500 UTF-8 bytes including
-framing and consumes that approval. The hook rejects explicit subagent
+framing and consumes that approval. In the 1.2.0 candidate the terminal
+also checks the escaped UTF-8 size before asking for `SHARE`. If it exceeds
+the limit, use the same pending request to choose a shorter record before expiry.
+Press Return once per line. A second Return within the paste check cancels the input.
+If the hook reports a missing Node path, export `FUNDLIX_PASS_NODE` as above,
+restart Codex and verify the receipt before attempting a read. The hook rejects explicit subagent
 markers. A parent session ID alone cannot establish caller identity. Keep delegation disabled. Never assume child agents are isolated from parent context.
 No network MCP server is started. Existing synthetic MCP tools stay separate.
 
@@ -85,7 +90,9 @@ or unavailable metadata on request and read. Ask for `pass_request`, then run th
 terminal. Use `pass_status`, `pass_read` or `pass_clear`. Tool arguments are
 empty. The host provides the session ID. A read requests host permission
 and can send the record to the provider as tool output. If a request expires
-or is cancelled, use pass_clear before requesting again.
+or is cancelled, use `pass_clear` before requesting again. In 1.2.0 a confirmed
+absent grant clears the session entry. If the service cannot confirm revocation,
+use `fundlix-pass-memory lock` in the terminal.
 
 ## DSH and shutdown
 

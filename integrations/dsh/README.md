@@ -282,4 +282,4 @@ printf '%s\n' "$demo" "$host"
 
 参考 [DSH memory MCP](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/mcp-memory.md) · [Pass #75](https://github.com/hpoenixf/fundlix-pass/issues/75)
 
-粘贴仅限单行。支持括号粘贴的终端会等待结束标记。其他终端在换行后等待 150 毫秒无输入再结束，无法识别更晚到达的尾行。请勿粘贴多行。误按方向键或超长时，回车前可用 Ctrl+U 重输。升级前先在旧会话执行 lock，再重启各宿主。新版 lock 会清除同一内核会话内所有新版 Pass 宿主的授权。
+粘贴仅限单行。手动提交只按一次回车，连续两次回车会被当作多行输入拒绝。支持括号粘贴的终端会等待结束标记。其他终端在换行后等待 150 毫秒无输入再结束，无法识别更晚到达的尾行。请勿粘贴多行。误按方向键或超长时，回车前可用 Ctrl+U 重输。升级前先在旧会话执行 lock，再重启各宿主。1.2.0 候选版的 lock 同时清理当前 Linux 内核会话中已有的 v1 和 v2 授权环。其他内核会话需分别执行。

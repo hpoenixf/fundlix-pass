@@ -18,7 +18,7 @@ function write(file, value) {
 }
 const { version } = pkg;
 for (const host of ['codex', 'opencode']) {
-  for (const file of ['host.mjs', 'grants.mjs', 'vault.mjs', 'locale.mjs', 'platform.mjs', 'mac-storage.py']) {
+  for (const file of ['host.mjs', 'grants.mjs', 'vault.mjs', 'delivery.mjs', 'locale.mjs', 'platform.mjs', 'mac-storage.py']) {
     write(host + '/private/' + file, readFileSync(join(source, '../src/private', file)));
   }
   for (const file of host === 'codex' ? ['hook'] : ['index', 'worker']) {
@@ -35,6 +35,13 @@ write('.agents/plugins/marketplace.json', { name: 'fundlix', plugins: [{
   name: 'pass', source: { source: 'local', path: './codex' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Productivity'
 }] });
 write('codex/.codex-plugin/plugin.json', { name: 'pass', version, description: 'Explicit, terminal-approved memory', hooks: './hooks/hooks.json' });
+const missingNode = 'Pass cannot start. Set FUNDLIX_PASS_NODE to an absolute Node.js path or unset FUNDLIX_PASS_PRIVATE and restart Codex.';
+const hookCommand = `if [ "$FUNDLIX_PASS_PRIVATE" = 1 ]; then
+  case "$FUNDLIX_PASS_NODE" in
+    /*) if [ -f "$FUNDLIX_PASS_NODE" ] && [ -x "$FUNDLIX_PASS_NODE" ]; then exec "$FUNDLIX_PASS_NODE" "$PLUGIN_ROOT/hook.mjs"; fi ;;
+  esac
+  printf '%s\n' '${JSON.stringify({ decision: 'block', reason: missingNode, systemMessage: missingNode })}'
+fi`;
 write('codex/hooks/hooks.json', { hooks: { UserPromptSubmit: [{ hooks: [{
-  type: 'command', command: 'if [ "$FUNDLIX_PASS_PRIVATE" = 1 ]; then exec "$FUNDLIX_PASS_NODE" "$PLUGIN_ROOT/hook.mjs"; fi', timeout: 15
+  type: 'command', command: hookCommand, timeout: 15
 }] }] } });

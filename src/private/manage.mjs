@@ -1,3 +1,4 @@
+import { contextText, codexLimit } from './delivery.mjs';
 import { msg as translate } from './locale.mjs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -119,7 +120,7 @@ export function run(command, version) {
     console.log(command + ' ' + version + ' · ' + process.platform + ' · Node ' + process.version);
     for (const [name, ok, hint] of checks) console.log(name, ok ? 'OK' : 'unavailable · ' + hint);
     const visible = linux && probe(keyctl, ['describe', '@s']);
-    console.log('Pass session keyring (optional)', visible ? msg('visible · 尚未验证写入权限。', 'visible · write access untested.') : msg('unavailable · 单独使用加密库无需密钥环。', 'unavailable · sharing disabled. '));
+    console.log('Pass session keyring (optional)', visible ? msg('visible · 尚未验证写入权限。', 'visible · write access untested.') : msg('unavailable · 单独使用加密库无需密钥环。', 'unavailable · sharing disabled.'));
     if (linux && !visible) console.log(ringHelp);
     if (!checks.every(([, ok]) => ok)) process.exitCode = 1;
     else console.log(msg('本机工具齐备。首次运行 fundlix-pass-memory init，已有库请用 fundlix-pass-memory list。', 'Local tools ready. Run fundlix-pass-memory init for a new vault or fundlix-pass-memory list for an existing vault.'));
@@ -186,6 +187,11 @@ export function run(command, version) {
       if (action === 'show') { console.log(records.get(key)); return; }
       if (action === 'share') {
         const { host, binding } = preflight(code);
+        if (host === 'codex') {
+          check(Buffer.byteLength(contextText(records.get(key))) <= codexLimit,
+            msg(`Codex 包装后上限为 ${codexLimit} 字节。未批准，请改选短记录或使用其他宿主。`,
+                `Codex limit is ${codexLimit} bytes including framing. Not approved. Choose a shorter record or another host.`));
+        }
         console.log(host, binding.slice(0, 12), msg('将允许该会话把以下原文发往模型。日志和历史副本无法撤回。', 'This session may send the text to the model. Logs and prior copies cannot be recalled.'));
         console.log(JSON.stringify(records.get(key)));
         console.log(msg('仅在核对当前会话的请求码后继续:', 'Verify this request code against the current session before continuing:'), code);
