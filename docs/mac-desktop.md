@@ -1,14 +1,14 @@
-# Apple Silicon source preview · 1.2.1 源码安装预览
+# Apple Silicon source preview · 1.2.2 源码安装预览
 
 Linux x64 is supported. On Apple Silicon use only a trusted single-user Mac, a **temporary HOME on local APFS** and invented records. Intel Macs and Windows are unsupported. No independent security audit. No Keychain persistence, Developer ID distribution or notarized binary. Keep Gatekeeper and all host trust checks enabled. Never copy your everyday profile into the test directory.
 
 请使用 Apple Silicon、Node.js 24.24.0 起的 24.x 和 Apple 命令行工具。缺失时运行 `xcode-select --install`，完成系统提示后重试。仅测试虚构记录，切勿复制个人库或日常宿主配置。以下终端使用隔离配置，不改变其他窗口。两包可单独安装，共用一份服务。正式 macOS 支持仍在 [#93](https://github.com/hpoenixf/fundlix-pass/issues/93) 跟踪。
 
-### Source checkout after 1.2.1 · 后续源码
+### Node.js compatibility · 运行环境
 
-The private vault and both plugin CLIs also accept Node.js 26.11.1 and later 26.x. The published 1.2.1 packages still require Node 24.24.0 or later 24.x. Use Node 24 for the full DSH walkthrough. DSH Web 0.4.0-rc.2 requires at least 26.13.1 on the 26.x line, and its Pass demo SDK dependency declares 24.x only. npm may report `EBADENGINE` for that SDK on 26, and strict engine checks can prevent installation.
+The private vault and both plugin CLIs also accept Node.js 26.11.1 and later 26.x. Use Node 24.24.0 or later 24.x if rolling back to 1.2.1. Use Node 24 for the full DSH walkthrough. DSH Web 0.4.0-rc.2 requires at least 26.13.1 on the 26.x line, and its Pass demo SDK dependency declares 24.x only. npm may report `EBADENGINE` for that SDK on 26, and strict engine checks can prevent installation.
 
-当前源码的私人库和两个插件 CLI 也支持 Node 26.11.1 起的 26.x。下方 npm 1.2.1 安装步骤及完整 DSH 验收仍使用 24.24.0 起的 24.x。DSH 宿主在 26.x 上至少要求 26.13.1，演示 SDK 仅声明支持 24.x，严格检查引擎版本时安装可能失败。升级源码后先停止旧服务，重新运行 `setup`，再运行 `serve`，以启用新的服务锁检查。
+1.2.2 的私人库和两个插件 CLI 也支持 Node 26.11.1 起的 26.x。完整 DSH 验收和回退至 1.2.1 时使用 24.24.0 起的 24.x。DSH 宿主在 26.x 上至少要求 26.13.1，演示 SDK 仅声明支持 24.x，严格检查引擎版本时安装可能失败。升级插件后先停止旧服务，重新运行 `setup`，再运行 `serve`，以启用新的服务锁检查。
 
 ## Install and run · 安装与启动
 
@@ -26,8 +26,8 @@ export PASS_PLUGINS="$work/client/node_modules/@fundlix/pass-plugins"
 cd "$work"
 SHELL
 source "$work/session.sh"
-npm install --prefix "$work/client" --ignore-scripts --save-exact @fundlix/pass-plugins@1.2.1 @fundlix/dsh-pass@1.2.1
-npm pack @fundlix/dsh-pass@1.2.1 --ignore-scripts
+npm install --prefix "$work/client" --ignore-scripts --save-exact @fundlix/pass-plugins@1.2.2 @fundlix/dsh-pass@1.2.2
+npm pack @fundlix/dsh-pass@1.2.2 --ignore-scripts
 fundlix-pass-memory setup
 fundlix-pass-memory doctor
 ```
@@ -70,7 +70,7 @@ node -p 'JSON.stringify([{id:"workspace-controller",config:{documentsDirectory:p
 
 已有 OpenCode 2.0.6 时可以省略 v2 的安装命令。回退时用 `npm install --prefix "$work/v1" --ignore-scripts opencode-darwin-arm64@1.19.6`，再在当前窗口执行 `export PATH="$work/v1/node_modules/opencode-darwin-arm64/bin:$PATH"` 并核对版本。只有当前临时工作区和已核实的 Pass Hook 才能接受信任。
 
-- **DSH** · Set `DSH_HOME="$work/dsh-profile"` and export it. Run `dsh plugin --profile web add "$work/fundlix-dsh-pass-1.2.1.tgz"`, then `dsh web --patch "$work/desktop.yml" --host 127.0.0.1`. Use `/pass request`, approve in your terminal, then `/pass select`, `/pass status`, `/pass clear`.
+- **DSH** · Set `DSH_HOME="$work/dsh-profile"` and export it. Run `dsh plugin --profile web add "$work/fundlix-dsh-pass-1.2.2.tgz"`, then `dsh web --patch "$work/desktop.yml" --host 127.0.0.1`. Use `/pass request`, approve in your terminal, then `/pass select`, `/pass status`, `/pass clear`.
 - **Codex** · Use the [local marketplace steps](private-hosts.md#codex-cli) with the installed PASS_PLUGINS directory. Keep the process running. Use `pass request`, `pass status CODE`, `pass read CODE` and `pass clear CODE`. If you see no receipt, run `fundlix-pass-memory pending-codex THREAD_ID`. Keep delegation disabled. The hook rejects explicit child markers but cannot distinguish a child presented only with the parent ID. The terminal checks the 1500-byte UTF-8 limit including JSON framing before approval. Choose a shorter record with the same pending code. A grant from an older CLI that exceeds the limit is consumed without delivery.
 - **OpenCode** · Use the [2.0.6 directory with --standalone](private-hosts.md#opencode-206) or the [1.19.6 file](private-hosts.md#opencode-1196) in a disposable profile. Use `pass_request`, `pass_status`, `pass_read`, `pass_clear`. For 2.0.6 check the question permission and confirm once in the Pass form. After cancelling or expiry, clear the session entry and request again.
 

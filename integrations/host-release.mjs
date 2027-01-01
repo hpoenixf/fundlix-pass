@@ -21,6 +21,7 @@ for (const path of ['codex/package.json', 'codex/.codex-plugin/plugin.json', 'op
 write('package.json', {
   name: '@fundlix/pass-plugins', version, type: 'module', license: pkg.license,
   description: 'Terminal-approved single-record memory for Codex CLI and OpenCode',
+  keywords: ['codex-cli', 'opencode', 'agent-memory', 'local-first', 'encrypted-storage'],
   repository: pkg.repository, engines: { node: engines.node }, ...(!npm && { private: true }),
   bin: { 'fundlix-pass-memory': './src/private/cli.mjs' },
   files: ['.agents', 'codex', 'opencode', 'src/private'],

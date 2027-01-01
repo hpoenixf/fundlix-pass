@@ -1,7 +1,8 @@
 {
   "name": "@fundlix/dsh-pass",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Encrypted local memories with per-session consent for DeepSeek Harness",
+  "keywords": ["deepseek", "deepseek-harness", "dsh", "agent-memory", "local-first", "encrypted-storage"],
   "license": "MIT",
   "type": "module",
   "main": "./index.mjs",

@@ -1,26 +1,16 @@
 # Fundlix Pass
 
-**Personal data sync and protection for the AI era.**
-
-> Your data should follow you, not your AI.
+**Share one memory with the AI session you choose.**
 
 [简体中文](docs/README.zh-CN.md) · [Website](https://fundlix.net/pass/en/) · [Developer docs](https://fundlix.net/developers/pass/) · [⭐ Star on GitHub](https://github.com/hpoenixf/fundlix-pass) · [Contribute](CONTRIBUTING.md)
 
-Switching AI assistants shouldn't mean introducing yourself from scratch. Pass
-is an independent, local-first tool for portable personal records. The goal:
-organize your memories, investment statements and insurance policies once,
-then choose what another assistant receives.
+You want Codex to use TypeScript in examples. You also have a writing preference for weekly reports. Keep both in one encrypted local vault. When Codex requests access, select the first record, review the session and full text in your terminal, then type `SHARE`. The second record stays in the vault. Choose again when you switch to OpenCode or DeepSeek Harness.
 
-- **Carry selected memory across assistants.** Try a manual JSON/Markdown
-  handoff instead of sharing an entire history.
-- **Keep records portable.** Explicitly export and import selected fixture
-  records, retaining their source and revision.
-- **Stay independent.** No third-party runtime dependencies, model API,
-  cloud account or Fundlix Agent required.
+**Try it with two fictional preferences.** Decline the first request, then approve a new one. Check what reaches the session and try reusing the grant in another session. Local vault management works without a model account or Fundlix Agent.
 
 ## Choose your assistant
 
-**1.2.1 supports Linux x64 and offers an [Apple Silicon source preview](docs/mac-desktop.md).**
+**1.2.2 supports Linux x64 and offers an [Apple Silicon source preview](docs/mac-desktop.md).**
 On macOS, use fictional data in a temporary home on local APFS. Run
 `fundlix-pass-memory setup` or `fundlix-dsh-memory setup` to compile the
 shared Swift service locally. Run `doctor`, then keep `serve` open for sharing.
@@ -31,8 +21,8 @@ the adapter you need; the general SDK and MCP remain separate experiments.
 
 | Entry point | Published version | Get started |
 | --- | --- | --- |
-| DeepSeek Harness (DSH Web) | [1.2.1](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.1) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
-| Codex CLI / OpenCode | [1.2.1](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.1) | [Install both adapters from one package](docs/private-hosts.md) |
+| DeepSeek Harness (DSH Web) | [1.2.2](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.2) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
+| Codex CLI / OpenCode | [1.2.2](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.2) | [Install both adapters from one package](docs/private-hosts.md) |
 | General SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [Synthetic preview](#npm-preview--npm-实验预览) |
 
 The published host adapters target trusted, single-user Linux machines (DSH Web

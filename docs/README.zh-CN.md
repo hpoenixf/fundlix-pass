@@ -1,22 +1,16 @@
 # Fundlix Pass
 
-**AI 时代的个人数据同步与保护**
-
-> 你的数据，应该跟着你，而不是跟着 AI。
+**把一条记忆交给当前的 AI 会话。**
 
 [English](../README.md) · [产品官网](https://fundlix.net/pass/) · [开发者文档](https://fundlix.net/zh-CN/developers/pass/) · [⭐ GitHub Star](https://github.com/hpoenixf/fundlix-pass) · [参与贡献](../CONTRIBUTING.md)
 
-每换一个 AI，难道都要从第一天开始介绍自己？Pass 是独立、本地优先的个人
-数据工具。我们希望你只整理一次记忆、投资账单和保单，再决定让另一个助手
-了解哪些信息。
+你希望 Codex 用 TypeScript 举例，另有一条只在写周报时用的偏好。把两条都存在本机加密库里。Codex 发来请求后，你在终端选择第一条，核对会话和完整原文，输入 `SHARE`。第二条留在库里。换到 OpenCode 或 DeepSeek Harness 时，由你重新选择。
 
-- **带着记忆换助手。** 尝试手动导出已选记忆的 JSON 或 Markdown，而非完整对话。
-- **让资料可携带。** 明确选择合成记录导入导出，保留来源和版本。
-- **保持独立。** 零第三方运行时依赖，不需要模型 API、云账号或 Fundlix Agent。
+**第一次试用**可以先拒绝一次，再批准一次。看看拒绝时助手能否拿到正文，再试试让另一个会话复用刚才的授权。请使用两条虚构偏好。只管理本地记忆无需模型账号，也无需安装 Fundlix Agent。
 
 ## 选择你的 AI 助手
 
-**1.2.1 正式支持 Linux x64，Apple Silicon 提供[源码安装预览](mac-desktop.md)。**
+**1.2.2 正式支持 Linux x64，Apple Silicon 提供[源码安装预览](mac-desktop.md)。**
 Mac 仅在本地 APFS 的临时主目录测试虚构数据。安装任一插件后，运行
 `fundlix-pass-memory setup` 或 `fundlix-dsh-memory setup`，从包内 Swift 源码编译共享授权服务。
 用 `doctor` 检查环境，需要分享时在独立终端运行 `serve`。安装包不分发预编译组件。
@@ -25,8 +19,8 @@ DSH、Codex 和 OpenCode 共用本地私人记忆实现，按需安装；通用 
 
 | 使用入口 | 已发布版本 | 开始体验 |
 | --- | --- | --- |
-| DeepSeek Harness（DSH Web） | [1.2.1](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.1) | [中文安装与首次分享](../integrations/dsh/README.md) · [English](dsh-first-session.en.md) |
-| Codex CLI / OpenCode | [1.2.1](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.1) | [同一包安装两种插件](private-hosts.md)（英文） |
+| DeepSeek Harness（DSH Web） | [1.2.2](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.2) | [中文安装与首次分享](../integrations/dsh/README.md) · [English](dsh-first-session.en.md) |
+| Codex CLI / OpenCode | [1.2.2](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.2) | [同一包安装两种插件](private-hosts.md)（英文） |
 | 通用 SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [合成数据实验](#npm-preview--npm-实验预览) |
 
 已发布的宿主插件适用于可信的单用户 Linux（DSH Web 0.4.0-rc.2、

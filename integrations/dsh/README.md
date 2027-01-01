@@ -6,9 +6,9 @@
 
 Apple Silicon 提供[源码安装预览](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md)。仅限临时主目录和虚构记录。安装后先运行 `fundlix-dsh-memory setup` 和 `fundlix-dsh-memory doctor`，需要分享时另开终端运行 `fundlix-dsh-memory serve`。安装时不会自动编译。下文适用于 Linux x64。
 
-1.2.1 之后的源码也可用 Node 26.11.1 起的 26.x 运行私人库和 CLI。下方 1.2.1 安装和完整 DSH 流程请继续用 24.24.0 起的 24.x。DSH Web 0.4.0-rc.2 在 26.x 上至少要求 26.13.1，演示 SDK 依赖仅声明支持 24.x，可能触发 `EBADENGINE` 或严格安装失败。Linux 新版在写锁内清理 `.pass-staging` 中的暂存文件，保留库根目录可能属于旧备份的同名文件。
+1.2.2 也可用 Node 26.11.1 起的 26.x 运行私人库和 CLI。完整 DSH 流程和回退到 1.2.1 时请使用 24.24.0 起的 24.x。DSH Web 0.4.0-rc.2 在 26.x 上至少要求 26.13.1，演示 SDK 依赖仅声明支持 24.x，可能触发 `EBADENGINE` 或严格安装失败。Linux 新版在写锁内清理 `.pass-staging` 中的暂存文件，保留库根目录可能属于旧备份的同名文件。
 
-## 私人记忆 · Linux 本地版 1.2.1
+## 私人记忆 · Linux 本地版 1.2.2
 
 在本机记下“代码示例优先用 TypeScript”，下次使用 DeepSeek Harness（DSH）时，可以只把这一条交给当前会话。**只用终端管理加密库时无需 DSH、模型账号或 API Key。** 分享默认关闭，原文须经终端确认。
 
@@ -21,7 +21,7 @@ Apple Silicon 提供[源码安装预览](https://github.com/hpoenixf/fundlix-pas
 | 留下可以公开的简短偏好 | `fundlix-dsh-note` | **明文**文件，独立于私人库 |
 | 看虚构数据示例 | `fundlix-dsh-demo` 或 MCP | 演示密钥公开可推导，限虚构数据 |
 
-[安装和第一次备份](#单独使用加密库) · [升级](#升级) · [接入 DSH](#按会话分享给-dsh) · [排查问题](#排查问题) · [版本记录](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.1)
+[安装和第一次备份](#单独使用加密库) · [升级](#升级) · [接入 DSH](#按会话分享给-dsh) · [排查问题](#排查问题) · [版本记录](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.2)
 
 ### 单独使用加密库
 
@@ -29,16 +29,16 @@ Apple Silicon 提供[源码安装预览](https://github.com/hpoenixf/fundlix-pas
 
 ```bash
 node --version
-mkdir -p "$HOME/fundlix-dsh-1.2.1"
-cd "$HOME/fundlix-dsh-1.2.1"
-npm pack @fundlix/dsh-pass@1.2.1 --ignore-scripts
-npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.2.1.tgz
+mkdir -p "$HOME/fundlix-dsh-1.2.2"
+cd "$HOME/fundlix-dsh-1.2.2"
+npm pack @fundlix/dsh-pass@1.2.2 --ignore-scripts
+npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.2.2.tgz
 export PATH="$PWD/node_modules/.bin:$PATH"
 fundlix-dsh-memory --version
 fundlix-dsh-memory doctor
 ```
 
-应看到 `1.2.1`，以及 Linux、Node.js、flock 和 systemd-ask-password 四项 `OK`。可用 `sha256sum fundlix-dsh-pass-1.2.1.tgz` 与版本记录核对。保留安装包，之后可把同一份文件交给 DSH。打开新终端时先进入安装目录，再执行上面的 `export PATH`。
+应看到 `1.2.2`，以及 Linux、Node.js、flock 和 systemd-ask-password 四项 `OK`。可用 `sha256sum fundlix-dsh-pass-1.2.2.tgz` 与版本记录核对。保留安装包，之后可把同一份文件交给 DSH。打开新终端时先进入安装目录，再执行上面的 `export PATH`。
 
 `doctor` 不打开库、不询问口令，也不列出密钥。可选的密钥环显示 `unavailable` 时仍能使用加密库。`visible` 仅表示能查看会话环的属性，实际分享还需要写入权限。
 
@@ -84,7 +84,7 @@ fundlix-dsh-memory verify-backup "$PWD/first.backup"
 
 ### 升级
 
-适用于 `1.2.0`、`1.1.0`、`1.0.3`、`1.0.2`、`1.0.1`、`1.0.0` 和 `0.1.0-alpha.6`。沿用 `fundlix-private-v1`，不自动迁移明文便签或演示库。
+适用于 `1.2.1`、`1.2.0`、`1.1.0`、`1.0.3`、`1.0.2`、`1.0.1`、`1.0.0` 和 `0.1.0-alpha.6`。沿用 `fundlix-private-v1`，不自动迁移明文便签或演示库。
 
 1. 若开启过分享，在原授权终端运行 `fundlix-dsh-memory lock`，停止旧宿主。用旧版 `backup FILE` 另存新备份，保留原库、备份和相应口令。
 2. 同一系统用户按上面的安装步骤换用新目录。运行 `--version`、`doctor` 和 `verify-backup FILE`。接着用 `list`、`show ID` 核对原库，这些读取不会改写库。无需再次初始化。
@@ -100,7 +100,7 @@ fundlix-dsh-memory verify-backup "$PWD/first.backup"
 npm install --prefix "$PWD" --save-exact --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
-dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.2.1.tgz"
+dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.2.2.tgz"
 keyctl session - bash --noprofile --norc
 ```
 
@@ -156,7 +156,7 @@ exit
 - 每次改库全量重加密，flock 协调写入，临时密文同步后原子改名。异常中断后先用 `list` 确认结果。无法检测整库回滚或保证物理擦除。
 - 保护目标是降低静态文件泄露和误分享风险。不能隔离同一会话中有权限的进程、管理员、恶意宿主、调试器或键盘记录程序。JS 内存、交换区和崩溃转储无法保证擦除。Apple Silicon 仅限源码预览，Intel Mac 和 Windows 不支持。
 
-[1.0 审查、平台评估和验证依据](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.2.1/docs/dsh-1.0-review.zh-CN.md)
+[1.0 审查、平台评估和验证依据](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.2.2/docs/dsh-1.0-review.zh-CN.md)
 
 ## 独立明文模式：仅供可公开的工作偏好
 
@@ -168,8 +168,8 @@ exit
 在空目录执行。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
 
 ```bash
-npm pack @fundlix/dsh-pass@1.2.1 --ignore-scripts
-archive="$PWD/fundlix-dsh-pass-1.2.1.tgz"
+npm pack @fundlix/dsh-pass@1.2.2 --ignore-scripts
+archive="$PWD/fundlix-dsh-pass-1.2.2.tgz"
 npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
@@ -204,8 +204,8 @@ fundlix-dsh-note remove writing
 请使用空目录和经过验证的 DSH 版本。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
 
 ```bash
-npm pack @fundlix/dsh-pass@1.2.1 --ignore-scripts
-archive="$PWD/fundlix-dsh-pass-1.2.1.tgz"
+npm pack @fundlix/dsh-pass@1.2.2 --ignore-scripts
+archive="$PWD/fundlix-dsh-pass-1.2.2.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
