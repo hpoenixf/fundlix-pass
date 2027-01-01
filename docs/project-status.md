@@ -110,8 +110,9 @@ For a selected memory handoff, the existing
   and [explicit memory confirmation](records-and-sync.md#confirm-a-current-unverified-memory);
   alpha.2 synthetic SDK/CLI [#57 task handoff](task-handoff-experiment.md).
   Published native host plugins have their own version and scope; general
-  MCP compatibility with a named client is tracked separately (see
-  [#111](https://github.com/hpoenixf/fundlix-pass/issues/111)). No automatic synchronization.
+  MCP compatibility with a named client is tracked separately. Claude Code 2.1.358 Linux x64/alpha.2 has
+  [actual configuration, discovery and removal evidence](mcp-stdio.md#named-client-first-use-evidence-claude-code);
+  selected-record consumption by Claude Code is UNKNOWN (see [#111](https://github.com/hpoenixf/fundlix-pass/issues/111)). No automatic synchronization.
 - [#4](https://github.com/hpoenixf/fundlix-pass/issues/4): owner-reviewed
   document extraction, [source-only raw fixture retention](financial-original-fixture-experiment.md),
   [#54 protected association cold recovery](financial-link-v2-contract-draft.md)
