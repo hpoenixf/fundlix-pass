@@ -100,3 +100,27 @@ test('consumer stops on wrong bytes, integrity or permission and bounds propagat
   await assert.rejects(download(target, sha, registry('1.9.0'), () => waits++), /retry consumer only/);
   assert.equal(waits, 11);
 });
+
+test('paired plugins pin both versions, identity, destination and registry bytes', async () => {
+  const { validate } = await import('../plugins-publish.mjs');
+  const { registryChecks } = await import('./release.mjs');
+  const name = '@fundlix/pass-plugins';
+  const manifest = { name, version: target, publishConfig: pkg.publishConfig,
+    repository: { type: 'git', url: pkg.repository.url }, bin: { 'fundlix-pass-memory': './src/private/cli.mjs' } };
+  validate(manifest, target, 'dsh-v' + target);
+  for (const change of [{ version: '1.0.0' }, { name: pkg.name }, { private: true }, { scripts: {} },
+    { publishConfig: {} }, { repository: {} }]) {
+    assert.throws(() => validate({ ...manifest, ...change }, target, 'dsh-v' + target));
+  }
+  assert.throws(() => validate(manifest, target, 'v' + target));
+  assert.throws(() => registryChecks('@fundlix/pass'));
+  const paired = registryChecks(name);
+  const request = async (input, options) => {
+    assert.match(input, /pass-plugins/);
+    const response = await registry()(input.replaceAll('pass-plugins','dsh-pass'), options);
+    return input.endsWith('.tgz') ? response : new Response((await response.text()).replaceAll('dsh-pass','pass-plugins'));
+  };
+  assert.equal(await paired.eligible(target, bytes, request), false);
+  await assert.rejects(paired.eligible(target, Buffer.from('wrong'), request));
+  assert.deepEqual(await paired.download(target, sha, request), bytes);
+});

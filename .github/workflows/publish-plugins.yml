@@ -7,113 +7,135 @@ permissions:
 concurrency:
   group: pass-plugins-production
   cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
 jobs:
   qualify:
-    if: github.repository == 'hpoenixf/fundlix-pass' && github.ref_protected && github.event.created && !github.event.deleted && !github.event.forced
+    if: >-
+      github.repository == 'hpoenixf/fundlix-pass' && github.event_name == 'push' &&
+      github.ref_type == 'tag' && github.ref_protected &&
+      github.event.created && !github.event.deleted && !github.event.forced
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
-      archive: ${{ steps.upload.outputs.artifact-id }}
-      digest: ${{ steps.build.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      sha: ${{ steps.pack.outputs.sha }}
+      eligible: ${{ steps.pack.outputs.eligible }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - id: build
+      - id: pack
         run: |
           set -euo pipefail
           git merge-base --is-ancestor HEAD origin/main
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "dsh-v$(node -p 'require("./integrations/dsh/package.json").version')" = "$GITHUB_REF_NAME"
+          test "$(git rev-parse "$GITHUB_REF^{commit}")" = "$GITHUB_SHA"
           node integrations/host-release.mjs "$RUNNER_TEMP/plugins" --npm
-          version=${GITHUB_REF_NAME#dsh-v}
-          cd "$RUNNER_TEMP/plugins"
-          test "$(node -p 'require("./package.json").name')" = @fundlix/pass-plugins
-          test "$(node -p 'require("./package.json").version')" = "$version"
-          npm pack --offline --ignore-scripts --silent
-          mv "fundlix-pass-plugins-$version.tgz" "$RUNNER_TEMP/package.tgz"
-          echo "digest=$(sha256sum "$RUNNER_TEMP/package.tgz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-      - run: |
+          archive=$(npm pack "$RUNNER_TEMP/plugins" --offline --ignore-scripts --silent --pack-destination "$RUNNER_TEMP")
+          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/plugin.tgz"
+          node integrations/plugins-publish.mjs qualify "$RUNNER_TEMP/plugin.tgz"
+      - name: Test the exact candidate in disposable Linux sessions
+        env:
+          SHA: ${{ steps.pack.outputs.sha }}
+        run: |
+          set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y keyutils python3-pexpect
-          PASS_TEST_ARCHIVE="$RUNNER_TEMP/package.tgz" bash integrations/live-hosts.sh
+          PASS_TEST_ARCHIVE="$RUNNER_TEMP/plugin.tgz" bash integrations/live-hosts.sh
+          echo "$SHA  $RUNNER_TEMP/plugin.tgz" | sha256sum -c -
       - id: upload
+        if: steps.pack.outputs.eligible == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: coding-plugins-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/package.tgz
+          name: verified-plugins-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/plugin.tgz
           if-no-files-found: error
   publish:
     needs: qualify
+    if: needs.qualify.outputs.eligible == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     environment: npm-production
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /integrations/dsh/package.json
+            /integrations/dsh/release.mjs
+            /integrations/plugins-publish.mjs
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.24.0'
           package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          artifact-ids: ${{ needs.qualify.outputs.archive }}
+          artifact-ids: ${{ needs.qualify.outputs.artifact }}
           merge-multiple: true
-      - env:
-          DIGEST: ${{ needs.qualify.outputs.digest }}
+          path: ${{ runner.temp }}/verified
+      - id: recheck
+        name: Recheck the approved bytes and registry immediately before upload
+        env:
+          EXPECTED_SHA: ${{ needs.qualify.outputs.sha }}
+        run: node integrations/plugins-publish.mjs recheck "$RUNNER_TEMP/verified/plugin.tgz"
+      - name: Submit once via npm Trusted Publishing
+        if: steps.recheck.outputs.eligible == 'true'
+        env:
+          EXPECTED_SHA: ${{ needs.qualify.outputs.sha }}
         run: |
           set -euo pipefail
-          echo "$DIGEST  package.tgz" | sha256sum -c -
-          version=${GITHUB_REF_NAME#dsh-v}
-          export npm_config_registry=https://registry.npmjs.org/
-          url="https://registry.npmjs.org/@fundlix%2fpass-plugins/$version"
-          status=$(curl -sS -o record -w '%{http_code}' "$url")
-          case "$status" in
-            404)
-              test "$(cat record)" = "\"version not found: $version\""
-              node - "$version" "$(npm view @fundlix/pass-plugins@latest version)" <<'NODE'
-          const assert = require('node:assert/strict');
-          function parts(value) {
-            assert.match(value, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
-            const numbers = value.split('.').map(Number);
-            assert(numbers.every(Number.isSafeInteger));
-            return numbers;
-          }
-          const target = parts(process.argv[2]), latest = parts(process.argv[3]);
-          const index = target.findIndex((part, i) => part !== latest[i]);
-          assert(index >= 0 && target[index] > latest[index]);
-          NODE
-              npm publish package.tgz --ignore-scripts --provenance --access public --tag latest --fetch-retries=0 ;;
-            200) echo "Already present, verifying bytes only" ;;
-            *) exit 1 ;;
-          esac
+          cd "$RUNNER_TEMP/verified"
+          if ! npm publish ./plugin.tgz --registry=https://registry.npmjs.org/ --tag latest --access public --provenance --ignore-scripts --fetch-retries=0; then
+            echo "::warning::Uncertain upload. Checking public bytes without repeating npm publish."
+            node "$GITHUB_WORKSPACE/integrations/plugins-publish.mjs" consumer "$RUNNER_TEMP/reconciled.tgz"
+          fi
   consumer:
     needs: [qualify, publish]
+    if: >-
+      !cancelled() && needs.qualify.result == 'success' &&
+      (needs.publish.result == 'success' ||
+      (needs.publish.result == 'skipped' && needs.qualify.outputs.eligible == 'false'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 30
+    env:
+      EXPECTED_SHA: ${{ needs.qualify.outputs.sha }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24.24.0'
           package-manager-cache: false
-      - env:
-          DIGEST: ${{ needs.qualify.outputs.digest }}
+      - name: Verify public latest, version, integrity and SHA-256 without npm credentials
+        run: node integrations/plugins-publish.mjs consumer "$RUNNER_TEMP/public.tgz"
+      - name: Verify npm signatures, SLSA provenance and both installed hosts
         run: |
           set -euo pipefail
-          version=${GITHUB_REF_NAME#dsh-v}
-          for i in {1..35}; do
-            if [[ $(npm view @fundlix/pass-plugins@latest version --prefer-online --fetch-retries=0) == "$version" ]] &&
-               npm pack "@fundlix/pass-plugins@$version" --ignore-scripts --prefer-online --fetch-retries=0; then break; fi
-            sleep 15
-          done
-          echo "$DIGEST  fundlix-pass-plugins-$version.tgz" | sha256sum -c -
-          npm install --ignore-scripts --no-audit "./fundlix-pass-plugins-$version.tgz"
-          test "$(node_modules/.bin/fundlix-pass-memory --version)" = "$version"
-          test -f node_modules/@fundlix/pass-plugins/.agents/plugins/marketplace.json
-          node -e 'Promise.all(["codex/hook","opencode/index"].map(p=>import("./node_modules/@fundlix/pass-plugins/"+p+".mjs")))'
+          export npm_config_userconfig=/dev/null npm_config_registry=https://registry.npmjs.org/
+          export npm_config_cache="$(mktemp -d)"
+          (
+            cd "$(mktemp -d)"
+            npm install --save-exact --ignore-scripts --no-audit --no-fund --prefer-online @fundlix/pass-plugins@latest
+            npm audit signatures --json --include-attestations > signatures.json
+            node "$GITHUB_WORKSPACE/integrations/dsh/check-consumer.mjs" "$RUNNER_TEMP/public.tgz" "${GITHUB_REF_NAME#dsh-v}" "$GITHUB_SHA" pass-plugins
+          )
+          sudo apt-get update
+          sudo apt-get install -y keyutils python3-pexpect
+          PASS_TEST_ARCHIVE="$RUNNER_TEMP/public.tgz" bash integrations/live-hosts.sh
+          echo "$EXPECTED_SHA  $RUNNER_TEMP/public.tgz" | sha256sum -c -
+          echo "Verified @fundlix/pass-plugins@${GITHUB_REF_NAME#dsh-v} · latest · SHA-256 $EXPECTED_SHA · SRI · npm signatures and provenance · Linux Codex and OpenCode" >> "$GITHUB_STEP_SUMMARY"
