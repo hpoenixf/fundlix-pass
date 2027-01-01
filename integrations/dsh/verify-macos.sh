@@ -6,7 +6,6 @@ cd "$(dirname "$0")"
 test "$(uname -sm)" = "Darwin arm64"
 test "$(node -v)" = v24.24.0
 
-: "${PASS_AGENT:?Absolute path of reviewed PassAgent}"
 root=$(mktemp -d)
 root=$(cd "$root" && pwd -P)
 pid=
@@ -20,13 +19,13 @@ trap cleanup EXIT
 export HOME="$root/test-private" DSH_HOME="$root/home" FUNDLIX_PASS_MACOS_PREVIEW=1 FUNDLIX_PASS_LANG=zh
 test "$(dsh --version)" = 0.4.0-rc.2
 mkdir -p "$HOME/Documents" "$DSH_HOME" "$root/consumer"
-archive="$root/$(node pack.mjs "$root")"
+archive="${PASS_TEST_DSH_ARCHIVE:-$root/$(node pack.mjs "$root")}"
 node check-archive.mjs "$archive"
 npm install --prefix "$root/consumer" --ignore-scripts --no-audit --no-fund "$archive" playwright-core@1.66.1
 cp browser.mjs private-terminal.py "$root/consumer/"
 dsh plugin --profile web add "$archive" >"$root/install.log" 2>&1
 python3 private-terminal.py prepare
-install -m700 "$PASS_AGENT" "$HOME/.fundlix-private/PassAgent"
+"$root/consumer/node_modules/.bin/fundlix-dsh-memory" setup
 (cd "$HOME/.fundlix-private"; exec ./PassAgent serve) &
 agent=$!
 export FUNDLIX_PASS_PRIVATE=1

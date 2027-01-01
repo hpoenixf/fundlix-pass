@@ -14,9 +14,13 @@ function nativeEndpoint() {
   const bin = join(cwd, 'PassAgent');
   check(realpathSync(cwd) === cwd);
   const dir = lstatSync(cwd), st = lstatSync(bin, { bigint: true });
-  check(dir.isDirectory() && (dir.mode & 0o7777) === 0o700 && dir.uid === process.getuid() &&
-    st.isFile() && st.uid === BigInt(process.getuid()) && st.nlink === 1n && (st.mode & 0o7777n) === 0o700n);
+  check(dir.isDirectory() && (dir.mode & 0o7777) === 0o700 && dir.uid === process.getuid());
   check(localAPFS(cwd) && localAPFS(homedir(), true));
+  verifyAgent(bin, st);
+  return { bin, cwd, env: { LC_ALL: 'C' } };
+}
+export function verifyAgent(bin, st = lstatSync(bin, { bigint: true })) {
+  check(st.isFile() && st.uid === BigInt(process.getuid()) && st.nlink === 1n && (st.mode & 0o7777n) === 0o700n);
   const fd = openSync(bin, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
   try {
     const opened = fstatSync(fd, { bigint: true });
@@ -27,7 +31,6 @@ function nativeEndpoint() {
     const current = lstatSync(bin, { bigint: true });
     check(current.dev === st.dev && current.ino === st.ino && current.ctimeNs === st.ctimeNs);
   } finally { closeSync(fd); }
-  return { bin, cwd, env: { LC_ALL: 'C' } };
 }
 export function serve() {
   const { bin, cwd, env } = nativeEndpoint();

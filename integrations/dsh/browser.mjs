@@ -39,6 +39,7 @@ async function verify(browser, url) {
     return text;
   }
   await command('help', /终端确认/);
+  await panel.getByText(/隐藏仅关闭提示/).waitFor();
   await panel.getByRole('button', { name: '隐藏 Pass 提示' }).click();
   await panel.waitFor({ state: 'detached' });
   await command('status', /^Off/);

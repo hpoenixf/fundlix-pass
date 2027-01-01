@@ -1,3 +1,4 @@
+import { setup, toolchain, toolsHint } from './setup.mjs';
 import { contextText, codexLimit } from './delivery.mjs';
 import { msg as translate } from './locale.mjs';
 import { spawnSync } from 'node:child_process';
@@ -45,7 +46,7 @@ export function run(command, version) {
     msg('首次使用   doctor → init → add → list → backup FILE → verify-backup FILE', 'Start   doctor → init → add → list → backup FILE → verify-backup FILE'),
     msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
     msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
-    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.'), msg('启动本机授权服务   serve（前台）', 'Start local sharing   serve (foreground)')] : []),
+    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.'), msg('编译和启动   setup → serve（前台，Ctrl+C 停止）', 'Build and start   setup → serve (foreground, Ctrl+C to stop)')] : []),
     msg('会话分享   share [ID] CODE | revoke CODE | lock（当前授权服务或内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current agent or kernel session)'),
     msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID'),
     msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
@@ -100,13 +101,23 @@ export function run(command, version) {
     const probe = (bin, args) => spawnSync(bin, args, { stdio: 'ignore', timeout: 3000 }).status === 0;
     const linux = process.platform === 'linux';
     const [major, minor] = process.versions.node.split('.').map(Number);
+    if (process.platform === 'darwin' && !macPreview) {
+      console.log(msg('需要 Apple Silicon、本机 APFS、Node.js 24.24+ (<25) 和已启用的源码预览。',
+        'Requires Apple Silicon, local APFS, Node.js 24.24+ (<25) and an enabled source preview.'));
+      process.exitCode = 1;
+      return;
+    }
     if (macPreview) {
       const local = localAPFS(homedir(), true);
       const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
       console.log(command, version, '· macOS arm64 · Node.js 24.24+ (<25)');
       console.log('Local APFS', local ? 'OK' : 'unavailable · check owner, ACL, local APFS and /usr/bin/python3 (xcode-select --install)');
       console.log('TTY', tty ? 'OK' : 'unavailable · ' + terminal);
+      console.log('Swift toolchain', toolchain() ? 'OK' : 'unavailable · ' + toolsHint());
       console.log('Pass sharing (optional)', sharingAvailable() ? 'OK' : 'disabled · ' + ringHelp);
+      console.log(command + ' setup → ' + command + ' serve · Ctrl+C');
+      console.log('FUNDLIX_PASS_PRIVATE=1 · DSH /pass request · Codex pass request · OpenCode pass_request');
+      console.log('Codex / OpenCode · FUNDLIX_PASS_NODE=' + process.execPath);
       if (!local || !tty) process.exitCode = 1;
       return;
     }
@@ -217,6 +228,11 @@ export function run(command, version) {
   function main() {
     if (!action || ['help', '--help', '-h'].includes(action)) return console.log(usage);
     if (process.argv.length === 3 && ['--version', '-v'].includes(action)) return console.log(version);
+    if (action === 'setup' && process.argv.length === 3) {
+      console.log('PassAgent arm64 SHA-256', setup());
+      console.log(command + ' doctor → ' + command + ' serve · Ctrl+C');
+      return;
+    }
     if (action === 'doctor' && process.argv.length === 3) return doctor();
     const nargs = { ...(macPreview && { serve: 0 }), init: 0, list: 0, search: 0, add: 0, show: 1, replace: 1, remove: 1, rotate: 0,
       'pending-codex': 1, 'verify-backup': 1, backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };

@@ -27,10 +27,11 @@ write('package.json', {
   ...(npm && { publishConfig: { access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/' } })
 });
 mkdirSync(join(out, 'src/private'), { recursive: true });
-for (const name of ['cli.mjs','manage.mjs','terminal.mjs','delivery.mjs','locale.mjs','vault.mjs','grants.mjs','platform.mjs','mac-storage.py']) {
+for (const name of ['cli.mjs','manage.mjs','setup.mjs','terminal.mjs','delivery.mjs','locale.mjs','vault.mjs','grants.mjs','platform.mjs','mac-storage.py']) {
   const path = 'src/private/' + name;
   copyFileSync(join(here, '..', path), join(out, path));
 }
+copyFileSync(join(here, '../native/PassAgent.swift'), join(out, 'src/private/PassAgent.swift'));
 chmodSync(join(out, 'src/private/cli.mjs'), 0o755);
 copyFileSync(join(here, '../LICENSE'), join(out, 'LICENSE'));
 copyFileSync(join(here, '../docs/private-hosts.md'), join(out, 'README.md'));

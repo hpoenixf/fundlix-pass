@@ -1,12 +1,12 @@
 # Pass private memory for local coding agents
 
-For the unpublished Apple Silicon 1.2.0 candidate, see the [desktop guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).
+For the Apple Silicon 1.2.0 source preview, see the [desktop guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).
 Use a persistent Codex process on macOS. Closing it retires the request, including before a later CLI resume.
 The tested OpenCode version is 1.19.6. OpenCode 2.0.6 requires a different plugin interface.
 
 ## Published Linux adapters
 
-Codex CLI 0.180.0 and OpenCode 1.19.6 · Linux x64 · plugins 1.0.0.
+Codex CLI 0.180.0 and OpenCode 1.19.6 · Linux x64 · plugins 1.2.0.
 Both adapters and the terminal CLI ship together via npm. The npm SDK remains
 a separate preview. This release supports short, low-sensitivity preferences only.
 Start with invented records. Never share credentials, private conversations,
@@ -30,10 +30,10 @@ export FUNDLIX_PASS_PRIVATE=1
 export FUNDLIX_PASS_LANG=en
 export PASS_BUILD="$(mktemp -d "$HOME/pass-plugins.XXXXXXXX")"
 npm install --prefix "$PASS_BUILD" --ignore-scripts --save-exact \
-  @fundlix/pass-plugins@1.0.0
+  @fundlix/pass-plugins@1.2.0
 export PATH="$PASS_BUILD/node_modules/.bin:$PATH"
 export PASS_PLUGINS="$PASS_BUILD/node_modules/@fundlix/pass-plugins"
-fundlix-pass-memory --version  # 1.0.0
+fundlix-pass-memory --version  # 1.2.0
 fundlix-pass-memory doctor
 ```
 
@@ -68,11 +68,11 @@ with the displayed code. Back in the same thread send `pass status CODE`,
 `pass read CODE` or `pass clear CODE`. Only read adds data to the model turn.
 The JSON-wrapped data is added as developer context. Use only trusted
 short fixtures. The adapter refuses output above 1500 UTF-8 bytes including
-framing and consumes that approval. In the 1.2.0 candidate the terminal
+framing and consumes that approval. In 1.2.0 the terminal
 also checks the escaped UTF-8 size before asking for `SHARE`. If it exceeds
 the limit, use the same pending request to choose a shorter record before expiry.
 Press Return once per line. A second Return within the paste check cancels the input.
-If the hook reports a missing Node path, export `FUNDLIX_PASS_NODE` as above,
+If private mode is enabled without a usable absolute Node path, the hook blocks turns until configuration is fixed. Disable private mode or export `FUNDLIX_PASS_NODE` as above,
 restart Codex and verify the receipt before attempting a read. The hook rejects explicit subagent
 markers. A parent session ID alone cannot establish caller identity. Keep delegation disabled. Never assume child agents are isolated from parent context.
 No network MCP server is started. Existing synthetic MCP tools stay separate.
@@ -106,7 +106,7 @@ OpenCode without the temporary configuration. Keep the vault and backups.
 
 ## Upgrade and rollback
 
-Lock active grants, quit both hosts and keep the old installation. Remove
+For Linux rollback retain the 1.0.0 archive. Lock active grants, quit both hosts and keep the old installation. Remove
 the old Codex plugin and marketplace using `codex plugin remove pass@fundlix`
 and `codex plugin marketplace remove fundlix` if registered by this installation.
 Install in a fresh directory and review hook trust again. For rollback, repeat

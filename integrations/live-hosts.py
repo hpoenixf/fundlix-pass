@@ -324,8 +324,8 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127
             setup(env)
         if mac:
             helper = home/'.fundlix-private/PassAgent'
-            shutil.copyfile(os.environ['PASS_AGENT'], helper)
-            helper.chmod(0o700)
+            subprocess.run([node,str(root/'src/private/cli.mjs'),'setup'],cwd=home,env=env,
+                           check=True,timeout=200)
             agent = subprocess.Popen([helper,'serve'],cwd=helper.parent,env=env,stdout=subprocess.PIPE)
             assert agent.stdout.readline().startswith(b'Pass agent ready')
         if os.environ.get('PASS_HOST') == 'codex':

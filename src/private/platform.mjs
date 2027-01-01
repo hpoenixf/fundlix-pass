@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const macPreview = process.platform === 'darwin' && process.arch === 'arm64' &&
-  process.env.FUNDLIX_PASS_MACOS_PREVIEW === '1' && /^24\./.test(process.versions.node) &&
+  process.env.FUNDLIX_PASS_MACOS_PREVIEW !== '0' && /^24\./.test(process.versions.node) &&
   Number(process.versions.node.split('.')[1]) >= 24;
 
 const metadata = fileURLToPath(new URL('./mac-storage.py', import.meta.url));

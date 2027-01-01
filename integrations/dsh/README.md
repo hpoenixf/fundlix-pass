@@ -4,9 +4,9 @@
 
 新版本源码打包请在 integrations/dsh 运行 `node pack.mjs "$PWD"`，将 Pass 共享模块一并打入。仅在本机支持硬链接和权限的 POSIX 分区创建备份，再复制密文到外部介质。恢复前复制回本机并设为 0600。
 
-1.2.0 为未发布候选。Apple Silicon 请看[隔离桌面测试指南](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md)。下文适用于已发布的 Linux 版本。
+Apple Silicon 提供[源码安装预览](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md)。仅限临时主目录和虚构记录。安装后先运行 `fundlix-dsh-memory setup` 和 `fundlix-dsh-memory doctor`，需要分享时另开终端运行 `fundlix-dsh-memory serve`。安装时不会自动编译。下文适用于 Linux x64。
 
-## 私人记忆 · Linux 本地版 1.1.0
+## 私人记忆 · Linux 本地版 1.2.0
 
 在本机记下“代码示例优先用 TypeScript”，下次使用 DeepSeek Harness（DSH）时，可以只把这一条交给当前会话。**只用终端管理加密库时无需 DSH、模型账号或 API Key。** 分享默认关闭，原文须经终端确认。
 
@@ -19,7 +19,7 @@
 | 留下可以公开的简短偏好 | `fundlix-dsh-note` | **明文**文件，独立于私人库 |
 | 看虚构数据示例 | `fundlix-dsh-demo` 或 MCP | 演示密钥公开可推导，限虚构数据 |
 
-[安装和第一次备份](#单独使用加密库) · [升级](#升级) · [接入 DSH](#按会话分享给-dsh) · [排查问题](#排查问题) · [版本记录](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.1.0)
+[安装和第一次备份](#单独使用加密库) · [升级](#升级) · [接入 DSH](#按会话分享给-dsh) · [排查问题](#排查问题) · [版本记录](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.0)
 
 ### 单独使用加密库
 
@@ -27,16 +27,16 @@
 
 ```bash
 node --version
-mkdir -p "$HOME/fundlix-dsh-1.1.0"
-cd "$HOME/fundlix-dsh-1.1.0"
-npm pack @fundlix/dsh-pass@1.1.0 --ignore-scripts
-npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.1.0.tgz
+mkdir -p "$HOME/fundlix-dsh-1.2.0"
+cd "$HOME/fundlix-dsh-1.2.0"
+npm pack @fundlix/dsh-pass@1.2.0 --ignore-scripts
+npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.2.0.tgz
 export PATH="$PWD/node_modules/.bin:$PATH"
 fundlix-dsh-memory --version
 fundlix-dsh-memory doctor
 ```
 
-应看到 `1.1.0`，以及 Linux、Node.js、flock 和 systemd-ask-password 四项 `OK`。可用 `sha256sum fundlix-dsh-pass-1.1.0.tgz` 与版本记录核对。保留安装包，之后可把同一份文件交给 DSH。打开新终端时先进入安装目录，再执行上面的 `export PATH`。
+应看到 `1.2.0`，以及 Linux、Node.js、flock 和 systemd-ask-password 四项 `OK`。可用 `sha256sum fundlix-dsh-pass-1.2.0.tgz` 与版本记录核对。保留安装包，之后可把同一份文件交给 DSH。打开新终端时先进入安装目录，再执行上面的 `export PATH`。
 
 `doctor` 不打开库、不询问口令，也不列出密钥。可选的密钥环显示 `unavailable` 时仍能使用加密库。`visible` 仅表示能查看会话环的属性，实际分享还需要写入权限。
 
@@ -82,7 +82,7 @@ fundlix-dsh-memory verify-backup "$PWD/first.backup"
 
 ### 升级
 
-适用于 `1.0.1`、`1.0.0` 和 `0.1.0-alpha.6`。沿用 `fundlix-private-v1`，不自动迁移明文便签或演示库。
+适用于 `1.1.0`、`1.0.3`、`1.0.2`、`1.0.1`、`1.0.0` 和 `0.1.0-alpha.6`。沿用 `fundlix-private-v1`，不自动迁移明文便签或演示库。
 
 1. 若开启过分享，在原授权终端运行 `fundlix-dsh-memory lock`，停止旧宿主。用旧版 `backup FILE` 另存新备份，保留原库、备份和相应口令。
 2. 同一系统用户按上面的安装步骤换用新目录。运行 `--version`、`doctor` 和 `verify-backup FILE`。接着用 `list`、`show ID` 核对原库，这些读取不会改写库。无需再次初始化。
@@ -98,7 +98,7 @@ fundlix-dsh-memory verify-backup "$PWD/first.backup"
 npm install --prefix "$PWD" --save-exact --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
-dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.1.0.tgz"
+dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.2.0.tgz"
 keyctl session - bash --noprofile --norc
 ```
 
@@ -154,7 +154,7 @@ exit
 - 每次改库全量重加密，flock 协调写入，临时密文同步后原子改名。异常中断后先用 `list` 确认结果。无法检测整库回滚或保证物理擦除。
 - 保护目标是降低静态文件泄露和误分享风险。不能隔离同一会话中有权限的进程、管理员、恶意宿主、调试器或键盘记录程序。JS 内存、交换区和崩溃转储无法保证擦除。macOS 和 Windows 暂无原生支持。
 
-[1.0 审查、平台评估和验证依据](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.1.0/docs/dsh-1.0-review.zh-CN.md)
+[1.0 审查、平台评估和验证依据](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.2.0/docs/dsh-1.0-review.zh-CN.md)
 
 ## 独立明文模式：仅供可公开的工作偏好
 
@@ -166,8 +166,8 @@ exit
 在空目录执行。以下示例使用独立 DSH 配置，复用时保持同一工作目录。
 
 ```bash
-npm pack @fundlix/dsh-pass@1.1.0 --ignore-scripts
-archive="$PWD/fundlix-dsh-pass-1.1.0.tgz"
+npm pack @fundlix/dsh-pass@1.2.0 --ignore-scripts
+archive="$PWD/fundlix-dsh-pass-1.2.0.tgz"
 npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2 "$archive"
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
@@ -202,8 +202,8 @@ fundlix-dsh-note remove writing
 请使用空目录和经过验证的 DSH 版本。安装包包含演示命令，不依赖仓库。请在单独的临时终端执行。
 
 ```bash
-npm pack @fundlix/dsh-pass@1.1.0 --ignore-scripts
-archive="$PWD/fundlix-dsh-pass-1.1.0.tgz"
+npm pack @fundlix/dsh-pass@1.2.0 --ignore-scripts
+archive="$PWD/fundlix-dsh-pass-1.2.0.tgz"
 npm install --ignore-scripts --no-audit --no-fund "$archive"
 npm install --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
@@ -282,4 +282,4 @@ printf '%s\n' "$demo" "$host"
 
 参考 [DSH memory MCP](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/mcp-memory.md) · [Pass #75](https://github.com/hpoenixf/fundlix-pass/issues/75)
 
-粘贴仅限单行。手动提交只按一次回车，连续两次回车会被当作多行输入拒绝。支持括号粘贴的终端会等待结束标记。其他终端在换行后等待 150 毫秒无输入再结束，无法识别更晚到达的尾行。请勿粘贴多行。误按方向键或超长时，回车前可用 Ctrl+U 重输。升级前先在旧会话执行 lock，再重启各宿主。1.2.0 候选版的 lock 同时清理当前 Linux 内核会话中已有的 v1 和 v2 授权环。其他内核会话需分别执行。
+粘贴仅限单行。手动提交只按一次回车，连续两次回车会被当作多行输入拒绝。支持括号粘贴的终端会等待结束标记。其他终端在换行后等待 150 毫秒无输入再结束，无法识别更晚到达的尾行。请勿粘贴多行。误按方向键或超长时，回车前可用 Ctrl+U 重输。升级前先在旧会话执行 lock，再重启各宿主。1.2.0 的 lock 同时清理当前 Linux 内核会话中已有的 v1 和 v2 授权环。其他内核会话需分别执行。

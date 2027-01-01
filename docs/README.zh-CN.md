@@ -16,15 +16,17 @@
 
 ## 选择你的 AI 助手
 
-**Apple Silicon 1.2.0 候选版**已支持在隔离配置下用虚构文字测试三个宿主。
-[桌面测试、兼容版本和回退办法](mac-desktop.md)列出了实测范围。原生组件仍需正式签名、公证和桌面验收，以下公开版本仍按 Linux 使用。
+**1.2.0 正式支持 Linux x64，Apple Silicon 提供[源码安装预览](mac-desktop.md)。**
+Mac 仅在本地 APFS 的临时主目录测试虚构数据。安装任一插件后，运行
+`fundlix-pass-memory setup` 或 `fundlix-dsh-memory setup`，从包内 Swift 源码编译共享授权服务。
+用 `doctor` 检查环境，需要分享时在独立终端运行 `serve`。安装包不分发预编译组件。
 
 DSH、Codex 和 OpenCode 共用本地私人记忆实现，按需安装；通用 SDK 与 MCP 仍是独立实验能力。
 
 | 使用入口 | 已发布版本 | 开始体验 |
 | --- | --- | --- |
-| DeepSeek Harness（DSH Web） | [1.1.0](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.1.0) | [中文安装与首次分享](../integrations/dsh/README.md) · [English](dsh-first-session.en.md) |
-| Codex CLI / OpenCode | [1.0.0](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.0.0) | [同一包安装两种插件](private-hosts.md)（英文） |
+| DeepSeek Harness（DSH Web） | [1.2.0](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.0) | [中文安装与首次分享](../integrations/dsh/README.md) · [English](dsh-first-session.en.md) |
+| Codex CLI / OpenCode | [1.2.0](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.0) | [同一包安装两种插件](private-hosts.md)（英文） |
 | 通用 SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [合成数据实验](#npm-preview--npm-实验预览) |
 
 已发布的宿主插件适用于可信的单用户 Linux（DSH Web 0.4.0-rc.2、
@@ -34,7 +36,7 @@ DSH 在授权有效期内可重复使用所选记录；Codex 和 OpenCode 每次
 撤销只阻止后续读取，已进入模型上下文或历史的副本可能保留。
 仅试用可重新创建的低敏文字；暂无独立安全审计，不承诺隔离同账户恶意程序。
 [macOS 原生支持正在推进](https://github.com/hpoenixf/fundlix-pass/issues/93)，
-已发布的原生会话分享目前仅支持 Linux。
+Mac 物理锁屏、休眠跨期和系统重启尚未验收。
 
 > **Pass 核心库和 MCP 为实验 alpha，仅限合成数据。** 不得输入真实姓名、私人记忆或对话、
 > 账单、保单、密码或密钥，即使改成 fixture 标签也不行。CLI/MCP 的
