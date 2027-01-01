@@ -1,12 +1,12 @@
 # Pass private memory for local coding agents
 
-For the Apple Silicon 1.2.0 source preview, see the [desktop guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).
+For the Apple Silicon 1.2.1 source preview, see the [desktop guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).
 Use a persistent Codex process on macOS. Closing it retires the request, including before a later CLI resume.
-The tested OpenCode version is 1.19.6. OpenCode 2.0.6 requires a different plugin interface.
+For OpenCode use the [2.0.6 directory](#opencode-206) or the [1.19.6 file](#opencode-1196).
 
 ## Published Linux adapters
 
-Codex CLI 0.180.0 and OpenCode 1.19.6 · Linux x64 · plugins 1.2.0.
+Codex CLI 0.180.0 and OpenCode 2.0.6 / 1.19.6 · Linux x64 · plugins 1.2.1.
 Both adapters and the terminal CLI ship together via npm. The npm SDK remains
 a separate preview. This release supports short, low-sensitivity preferences only.
 Start with invented records. Never share credentials, private conversations,
@@ -30,10 +30,10 @@ export FUNDLIX_PASS_PRIVATE=1
 export FUNDLIX_PASS_LANG=en
 export PASS_BUILD="$(mktemp -d "$HOME/pass-plugins.XXXXXXXX")"
 npm install --prefix "$PASS_BUILD" --ignore-scripts --save-exact \
-  @fundlix/pass-plugins@1.2.0
+  @fundlix/pass-plugins@1.2.1
 export PATH="$PASS_BUILD/node_modules/.bin:$PATH"
 export PASS_PLUGINS="$PASS_BUILD/node_modules/@fundlix/pass-plugins"
-fundlix-pass-memory --version  # 1.2.0
+fundlix-pass-memory --version  # 1.2.1
 fundlix-pass-memory doctor
 ```
 
@@ -77,6 +77,38 @@ restart Codex and verify the receipt before attempting a read. The hook rejects 
 markers. A parent session ID alone cannot establish caller identity. Keep delegation disabled. Never assume child agents are isolated from parent context.
 No network MCP server is started. Existing synthetic MCP tools stay separate.
 
+## OpenCode 2.0.6
+
+Use an interactive client in a disposable profile. Run this in the shell with
+the exports above. On macOS first follow the desktop guide and start `serve`.
+The plural `plugins` field takes a directory. The private server inherits the
+current environment and exits with the client. Keep it running through approval.
+
+```bash
+OPENCODE_CONFIG_CONTENT="$(node -p 'JSON.stringify({plugins:[process.env.PASS_PLUGINS+"/opencode"]})')" opencode --standalone
+```
+
+In a new top-level session ask for `pass_request`. Verify the code in a
+separate terminal and type `SHARE` only after reviewing the complete record.
+Use `pass_status`, then ask for `pass_read`. OpenCode 2.0.6 exposes its native
+permission check through the built-in `question` tool. Choose **Allow once**
+for that permission and then **Allow once** in the **Pass · pass_read** field under **Questions**
+to send the selected text to the current model. The first permission alone
+cannot release a record. An always reply, a refusal, dismissal, missing
+permission events, disabled questions or a changed session prevent delivery.
+Do not use auto-approval or a noninteractive client. Never enter a password, record or SHARE in this form. If an interrupted prompt remains visible, dismiss it. A late reply cannot authorize the next call. Other questions keep
+their existing policy. Child, forked and archived sessions cannot request or read.
+
+OpenCode 2 请用上面的目录启动命令。先在终端核对全文并输入 `SHARE`，
+再在同一会话请求 `pass_read`。宿主会先询问 `question` 权限，选仅允许一次，
+再在 Questions 的 Pass · pass_read 字段选择「仅允许一次」（Allow once）。不要在自填框输入口令、正文或 SHARE。中断后若仍有旧提示，直接关闭。拒绝或取消不会交付正文，原授权可能仍有效。
+用 `pass_clear` 撤销或清理过期请求，再用 `pass_request` 重新申请。
+退出独立进程即可移除本次加载。回退到插件 1.2.0 时请用 OpenCode 1.19.6。
+
+If you cancel, the grant can remain active. Revoke with `pass_clear` and
+request again. Clear before quitting or switching versions. To roll back
+to plugins 1.2.0 use OpenCode 1.19.6 and the file entry below.
+
 ## OpenCode 1.19.6
 
 In a clean profile launch with the built file as the local plugin.
@@ -106,7 +138,7 @@ OpenCode without the temporary configuration. Keep the vault and backups.
 
 ## Upgrade and rollback
 
-For Linux rollback retain the 1.0.0 archive. Lock active grants, quit both hosts and keep the old installation. Remove
+Keep the 1.2.0 archive for rollback. Lock active grants, quit both hosts and keep the old installation. Remove
 the old Codex plugin and marketplace using `codex plugin remove pass@fundlix`
 and `codex plugin marketplace remove fundlix` if registered by this installation.
 Install in a fresh directory and review hook trust again. For rollback, repeat

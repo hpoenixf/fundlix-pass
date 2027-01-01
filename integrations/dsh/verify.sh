@@ -73,6 +73,7 @@ upgrade stable 1.0.0 f12faf510541d120dadd2324b5ae3f4ffba2edd1096e0f01e94a6b332dc
 upgrade patch 1.0.1 aff1e939d0e4ebb6a6d84cc21a4ffe138e9354f8374651ef67eb6411c81fbfd1
 upgrade previous 1.0.2 49b941f101f2151c644a25a65ce308dab1f83a739928223be223775dfc3fb5cd
 upgrade current 1.1.0 570460ae2b06277276f0e3696a06f70a5cd366d364295ea0d19cfbdaf726d009
+upgrade v120 1.2.0 74c271e3f4c2a5b1644659d3b6fdc7723de57af6ebe853b239e4518b0bb52a35
 mkdir "$root/test-private"
 HOME="$root/test-private" python3 private-terminal.py prepare
 echo 'Private TTY lifecycle + rotation + backup restore OK'

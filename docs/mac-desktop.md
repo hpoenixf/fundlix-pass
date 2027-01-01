@@ -1,4 +1,4 @@
-# Apple Silicon source preview · 1.2.0 源码安装预览
+# Apple Silicon source preview · 1.2.1 源码安装预览
 
 Linux x64 is supported. On Apple Silicon use only a trusted single-user Mac, a **temporary HOME on local APFS** and invented records. Intel Macs and Windows are unsupported. No independent security audit. No Keychain persistence, Developer ID distribution or notarized binary. Keep Gatekeeper and all host trust checks enabled. Never copy your everyday profile into the test directory.
 
@@ -14,14 +14,14 @@ work="$(mktemp -d)" && work="$(cd "$work" && pwd -P)" && echo "$work"
 mkdir -m 700 "$work/home" "$work/codex" "$work/dsh-profile"
 cat > "$work/session.sh" <<'SHELL'
 export HOME="$work/home" CODEX_HOME="$work/codex" DSH_HOME="$work/dsh-profile"
-export PATH="$work/client/node_modules/.bin:$work/deps/node_modules/.bin:$work/deps/node_modules/opencode-darwin-arm64/bin:$PATH"
+export PATH="$work/client/node_modules/.bin:$work/deps/node_modules/.bin:$work/v2/node_modules/@opencode/cli-darwin-arm64/bin:$PATH"
 export FUNDLIX_PASS_PRIVATE=1 FUNDLIX_PASS_NODE="$(node -p 'process.execPath')"
 export PASS_PLUGINS="$work/client/node_modules/@fundlix/pass-plugins"
 cd "$work"
 SHELL
 source "$work/session.sh"
-npm install --prefix "$work/client" --ignore-scripts --save-exact @fundlix/pass-plugins@1.2.0 @fundlix/dsh-pass@1.2.0
-npm pack @fundlix/dsh-pass@1.2.0 --ignore-scripts
+npm install --prefix "$work/client" --ignore-scripts --save-exact @fundlix/pass-plugins@1.2.1 @fundlix/dsh-pass@1.2.1
+npm pack @fundlix/dsh-pass@1.2.1 --ignore-scripts
 fundlix-pass-memory setup
 fundlix-pass-memory doctor
 ```
@@ -43,7 +43,7 @@ In each additional shell set `work` to the printed absolute path, then run `sour
 | Same Mac | DSH Web 0.4.0-rc.2, pnpm 11.25.0, Chrome | Blank session, terminal approval, selection, clear, restart and removal. Standard included the selected text. Chat and minimal omitted it. No DSH model turn. |
 | Same Mac | Codex CLI 0.156.1 | Local marketplace, interactive hook review, persistent app-server, loopback model, status, pending receipt, one read, oversized refusal and clear |
 | Same Mac | OpenCode 1.19.6 ARM64 | Four native tools, child refusal, real permission rejection and approval, replay refusal and clear with a loopback model |
-| Same Mac | OpenCode 2.0.6 | Unsupported. Its v2 API did not register the v1 plugin. Use a temporary 1.19.6 binary for tests. |
+| Same Mac | OpenCode 2.0.6 | Native directory plugin, one-time question permission and Pass form, fork refusal, cancellation, single delivery, clear and expiry with the loopback model. |
 | GitHub Actions | macos-15 ARM64 and ubuntu-24.04 | [Vault and restore in both directions](https://github.com/hpoenixf/fundlix-pass/actions/runs/53078236924). [Linux checks](https://github.com/hpoenixf/fundlix-pass/pull/101/checks) use Codex 0.180.0, OpenCode 1.19.6 and DSH Web. |
 
 ## Connect a host · 连接宿主
@@ -53,19 +53,20 @@ Use the temporary profile above. For local archives use `npm install --prefix "$
 In another pane, load the same session script. Install the pinned hosts you need. Use an existing trusted Codex CLI. Confirm its version before reviewing the local marketplace hook. For DSH, point the documents directory at the disposable home.
 
 ```bash
-npm install --prefix "$work/deps" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.25.0 opencode-darwin-arm64@1.19.6
+npm install --prefix "$work/deps" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.25.0
+npm install --prefix "$work/v2" --ignore-scripts --no-audit --no-fund @opencode/cli-darwin-arm64@2.0.6
 dsh --version
-opencode --version
+test "$(opencode --version)" = "opencode v2.0.6"
 codex --version
 mkdir -p "$HOME/Documents"
 node -p 'JSON.stringify([{id:"workspace-controller",config:{documentsDirectory:process.env.HOME+"/Documents"}}])' > "$work/desktop.yml"
 ```
 
-若 OpenCode 未显示 1.19.6，先检查 PATH，不要使用未验收的版本。只有当前临时工作区和已核实的 Pass Hook 才能接受信任。
+已有 OpenCode 2.0.6 时可以省略 v2 的安装命令。回退时用 `npm install --prefix "$work/v1" --ignore-scripts opencode-darwin-arm64@1.19.6`，再在当前窗口执行 `export PATH="$work/v1/node_modules/opencode-darwin-arm64/bin:$PATH"` 并核对版本。只有当前临时工作区和已核实的 Pass Hook 才能接受信任。
 
-- **DSH** · Set `DSH_HOME="$work/dsh-profile"` and export it. Run `dsh plugin --profile web add "$work/fundlix-dsh-pass-1.2.0.tgz"`, then `dsh web --patch "$work/desktop.yml" --host 127.0.0.1`. Use `/pass request`, approve in your terminal, then `/pass select`, `/pass status`, `/pass clear`.
+- **DSH** · Set `DSH_HOME="$work/dsh-profile"` and export it. Run `dsh plugin --profile web add "$work/fundlix-dsh-pass-1.2.1.tgz"`, then `dsh web --patch "$work/desktop.yml" --host 127.0.0.1`. Use `/pass request`, approve in your terminal, then `/pass select`, `/pass status`, `/pass clear`.
 - **Codex** · Use the [local marketplace steps](private-hosts.md#codex-cli) with the installed PASS_PLUGINS directory. Keep the process running. Use `pass request`, `pass status CODE`, `pass read CODE` and `pass clear CODE`. If you see no receipt, run `fundlix-pass-memory pending-codex THREAD_ID`. Keep delegation disabled. The hook rejects explicit child markers but cannot distinguish a child presented only with the parent ID. The terminal checks the 1500-byte UTF-8 limit including JSON framing before approval. Choose a shorter record with the same pending code. A grant from an older CLI that exceeds the limit is consumed without delivery.
-- **OpenCode** · Follow the [1.19.6 loading instructions](private-hosts.md#opencode-1196) in a disposable profile. Use `pass_request`, `pass_status`, `pass_read`, `pass_clear`. Check the permission prompt. After cancelling or expiry, clear the session entry and request again.
+- **OpenCode** · Use the [2.0.6 directory with --standalone](private-hosts.md#opencode-206) or the [1.19.6 file](private-hosts.md#opencode-1196) in a disposable profile. Use `pass_request`, `pass_status`, `pass_read`, `pass_clear`. For 2.0.6 check the question permission and confirm once in the Pass form. After cancelling or expiry, clear the session entry and request again.
 
 ## What consent covers · 授权和撤销
 
@@ -77,7 +78,7 @@ The local socket is inside the 0700 vault directory. Both peers check UID, audit
 
 ## Upgrade, rollback and removal · 升级、回退与卸载
 
-Back up to a new file with an independent passphrase. Run `verify-backup FILE`, then `lock`, stop the service and quit the hosts. Preserve the prior binaries and encrypted vault. Install a reviewed build in a new directory and repeat the hook review. For an existing vault skip `init`. After stopping serve, run setup from the new package. A changed helper is preserved as `PassAgent.previous-<SHA256>` before atomic replacement. Failed builds leave the existing helper in place. To undo, stop the service and reinstall the previous reviewed source packages and rerun setup. On Linux, restore the previous DSH 1.1.0 or coding plugins 1.0.0 installation for rollback. The v1 vault format is unchanged. On Mac revert to the previous tested local build or disable sharing. Versions before 1.2.0 cannot provide macOS sharing. Keep the same `$work/home` when changing the client directory. Never delete the whole test directory while you still need the vault or backup. Keep the shared helper if either plugin remains.
+Back up to a new file with an independent passphrase. Run `verify-backup FILE`, then `lock`, stop the service and quit the hosts. Preserve the prior binaries and encrypted vault. Install a reviewed build in a new directory and repeat the hook review. For an existing vault skip `init`. After stopping serve, run setup from the new package. A changed helper is preserved as `PassAgent.previous-<SHA256>` before atomic replacement. Failed builds leave the existing helper in place. To undo, stop the service and reinstall the previous reviewed source packages and rerun setup. To roll back to plugins 1.2.0, use OpenCode 1.19.6 and its file entry. The v1 vault format is unchanged. On Mac revert to the previous tested local build or disable sharing. Versions before 1.2.0 cannot provide macOS sharing. Keep the same `$work/home` when changing the client directory. Never delete the whole test directory while you still need the vault or backup. Keep the shared helper if either plugin remains.
 
 In the same temporary environment, remove DSH with `dsh plugin --profile web remove @fundlix/dsh-pass`. Remove Codex with `codex plugin remove pass@fundlix` and `codex plugin marketplace remove fundlix`. Restart OpenCode without the temporary plugin configuration. Uninstall the npm packages from the test prefix. Remove only the helper and temporary build files after checking backups.
 

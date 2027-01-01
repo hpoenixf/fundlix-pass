@@ -56,7 +56,9 @@ export default async function Pass({ client } = {}) {
           if (busy.get(session) !== operation || ctx.abort?.aborted) return msg('已取消 Pass 操作。', 'Pass cancelled.');
         }
         if (action === 'clear') prior.clearing = true;
-        const result = await invoke(node, { session, action, code }, ctx.abort);
+        // A request may already exist in the service before the worker returns its
+        // code. Collect that receipt so an interrupted request can be revoked.
+        const result = await invoke(node, { session, action, code }, action === 'request' ? undefined : ctx.abort);
         if (busy.get(session) !== operation || ctx.abort?.aborted) {
           if (action === 'read' && sessions.get(session) === prior) sessions.delete(session);
           if (action === 'request') await invoke(node, { session, action: 'clear', code: result.code });
@@ -72,6 +74,13 @@ export default async function Pass({ client } = {}) {
       } finally { if (busy.get(session) === operation) busy.delete(session); }
     } };
   }
+  async function remove(session) {
+    if (!validSession(session)) return;
+    busy.delete(session);
+    const entry = sessions.get(session);
+    sessions.delete(session);
+    if (entry) await invoke(node, { session, action: 'clear', code: entry.code }).catch(() => {});
+  }
   return {
     tool: {
       pass_request: command('request', msg('仅在用户明确要求时申请一条记忆。展示命令，切勿执行。', 'Request one memory only when the user asks. Display the command. Never run it.')),
@@ -81,12 +90,10 @@ export default async function Pass({ client } = {}) {
     },
     async event({ event } = {}) {
       if (event?.type === 'session.deleted') {
-        const session = event.properties?.info?.id;
-        if (!validSession(session)) return;
-        busy.delete(session);
-        const entry = sessions.get(session);
-        sessions.delete(session);
-        if (entry) await invoke(node, { session, action: 'clear', code: entry.code }).catch(() => {});
+        await remove(event.properties?.info?.id);
+      } else if (event?.type === 'server.instance.disposed') {
+        busy.clear();
+        for (const session of [...sessions.keys()]) await remove(session);
       }
     }
   };

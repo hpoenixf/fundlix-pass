@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 · OpenCode 2.0.6
+
+- Load the [OpenCode 2 directory](docs/private-hosts.md#opencode-206) with an interactive standalone server. OpenCode 1.19.6 keeps its file entry.
+- After terminal approval, require the host's one-time question permission and the Pass confirmation form. Refuse missing events, persistent permission, cancelled forms, child sessions and forks.
+- Both npm plugins use 1.2.1. DSH, Codex, the shared vault format and the separate preview SDK keep their existing behavior. Apple Silicon remains a source preview.
+
 ## 1.2.0 · Linux x64 and Apple Silicon source preview
 
 - Both plugins use 1.2.0. The standalone SDK stays on its independent preview channel.

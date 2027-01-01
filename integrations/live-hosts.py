@@ -328,7 +328,11 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127
                            check=True,timeout=200)
             agent = subprocess.Popen([helper,'serve'],cwd=helper.parent,env=env,stdout=subprocess.PIPE)
             assert agent.stdout.readline().startswith(b'Pass agent ready')
-        if os.environ.get('PASS_HOST') == 'codex':
+        if os.environ.get('PASS_HOST') == 'opencode2':
+            from live_opencode_v2 import check
+            assert isolated
+            check(oc, root, home, env, provider, approve, seen, mac)
+        elif os.environ.get('PASS_HOST') == 'codex':
             check_codex(home,env,provider)
         else:
             opencode(home,env,provider)

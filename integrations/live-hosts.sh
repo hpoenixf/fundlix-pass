@@ -23,6 +23,8 @@ export PASS_INSTALLED_HOSTS="$deps/consumer/node_modules/@fundlix/pass-plugins"
 test "$("$deps/consumer/node_modules/.bin/fundlix-pass-memory" --version)" = "$(node -p "require('$deps/release/package.json').version")"
 if [[ $(uname) == Darwin ]]; then
   for host in opencode codex; do PASS_HOST="$host" python3 -u live-hosts.py; done
+  npm install --prefix "$deps/v2" --ignore-scripts --no-audit --no-fund @opencode/cli-darwin-arm64@2.0.6
+  PATH="$deps/v2/node_modules/@opencode/cli-darwin-arm64/bin:$PATH" PASS_HOST=opencode2 python3 -u live-hosts.py
   echo 'The historical Linux-only npm 1.0.0 archive has no Darwin backend. Linux CI verifies it separately.'
   exit 0
 fi
@@ -34,6 +36,9 @@ for host in codex opencode; do
 done
 }
 exercise candidate
+npm install --prefix "$deps/v2" --ignore-scripts --no-audit --no-fund @opencode/cli-linux-x64@2.0.6
+keyctl session - env PATH="$deps/v2/node_modules/@opencode/cli-linux-x64/bin:$PATH" \
+  PASS_ISOLATED_KEYRING=1 PASS_HOST=opencode2 timeout 240 python3 -u live-hosts.py || status=1
 # Also qualify the immutable public npm distribution, independently of the checkout.
 npm pack @fundlix/pass-plugins@1.0.0 --pack-destination "$deps/consumer" --ignore-scripts --silent
 public="$deps/consumer/fundlix-pass-plugins-1.0.0.tgz"
