@@ -1,6 +1,6 @@
 import { supportedNode } from './platform.mjs';
 import { setup, toolchain, toolsHint, hasSource, pluginHint } from './setup.mjs';
-import { contextText, codexLimit } from './delivery.mjs';
+import { contextText, codexLimit, approvalCompletionText } from './delivery.mjs';
 import { msg as translate } from './locale.mjs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -209,7 +209,7 @@ export function run(command, version) {
         console.log(msg('仅在核对当前会话的请求码后继续:', 'Verify this request code against the current session before continuing:'), code);
         confirm('SHARE');
         approve(code, grantFor(bytes, keys, key));
-        console.error(host !== 'dsh' ? msg('已批准。请在 5 分钟内回到原会话读取一次。', 'Approved for one read in the original session within five minutes.') : msg('已批准。请在 5 分钟内回到原会话执行 /pass select。', 'Approved. Run /pass select in the original session within five minutes.'));
+        console.error(approvalCompletionText(host, msg));
         return;
       }
       if (action === 'remove') {

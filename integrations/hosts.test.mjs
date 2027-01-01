@@ -7,7 +7,7 @@ import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { approve, channel, lock, pendingCodex, revoke } from '../src/private/grants.mjs';
-import { commit, decode, encode, grantFor, token, transaction } from '../src/private/vault.mjs';
+import { commit, decode, encode, grantFor, token, transaction, readBytes } from '../src/private/vault.mjs';
 import { handle } from './codex/hook.mjs';
 import { contextText } from '../src/private/delivery.mjs';
 import { createHash } from 'node:crypto';
@@ -197,6 +197,7 @@ test('Linux shared vault, separate hosts, one-shot reads, cancellation and globa
       stop(code);
       assert.equal(codex('pass read ' + code).decision, 'block');
     }
+    assert.deepEqual(readBytes(), bytes, 'authorization/read/revocation never rewrites the original vault');
   });
 
 test('DSH feedback survives a late mount, is scoped and follows the reply locale', async () => {
