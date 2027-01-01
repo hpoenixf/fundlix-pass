@@ -20,8 +20,9 @@ for (const path of ['codex/package.json', 'codex/.codex-plugin/plugin.json', 'op
 }
 write('package.json', {
   name: '@fundlix/pass-plugins', version, type: 'module', license: pkg.license,
-  description: 'Terminal-approved single-record memory for Codex CLI and OpenCode',
-  keywords: ['codex-cli', 'opencode', 'agent-memory', 'local-first', 'encrypted-storage'],
+  description: 'Reuse your working preferences in Codex CLI and OpenCode with a local memory companion',
+  keywords: ['codex-cli', 'opencode', 'agent-memory', 'local-first', 'encrypted-storage', 'work-preferences', 'personal-context'],
+  homepage: 'https://github.com/hpoenixf/fundlix-pass/blob/main/docs/pass-plugins-readme.md',
   repository: pkg.repository, engines: { node: engines.node }, ...(!npm && { private: true }),
   bin: { 'fundlix-pass-memory': './src/private/cli.mjs' },
   files: ['.agents', 'codex', 'opencode', 'src/private'],
@@ -35,4 +36,4 @@ for (const name of ['cli.mjs','manage.mjs','setup.mjs','terminal.mjs','delivery.
 copyFileSync(join(here, '../native/PassAgent.swift'), join(out, 'src/private/PassAgent.swift'));
 chmodSync(join(out, 'src/private/cli.mjs'), 0o755);
 copyFileSync(join(here, '../LICENSE'), join(out, 'LICENSE'));
-copyFileSync(join(here, '../docs/private-hosts.md'), join(out, 'README.md'));
+copyFileSync(join(here, '../docs/pass-plugins-readme.md'), join(out, 'README.md'));

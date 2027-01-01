@@ -63,9 +63,10 @@
     "integrations/opencode/v2.mjs",
     "integrations/opencode/tui.mjs",
     "integrations/opencode/worker.mjs",
-    "docs/private-hosts.md"
+    "docs/private-hosts.md",
+    "docs/core-quickstart.md"
   ],
-  "description": "Experimental Pass toolkit with isolated synthetic fixtures and a Linux private memory CLI.",
+  "description": "Build portable, reviewable AI context packets with a local synthetic record SDK, CLI and MCP (experimental preview).",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hpoenixf/fundlix-pass.git"
@@ -78,5 +79,12 @@
     "access": "public",
     "tag": "next",
     "registry": "https://registry.npmjs.org/"
-  }
+  },
+  "keywords": [
+    "agent-memory",
+    "context-handoff",
+    "local-first",
+    "mcp",
+    "synthetic-fixtures"
+  ]
 }

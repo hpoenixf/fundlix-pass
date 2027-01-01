@@ -2,7 +2,9 @@
 
 **Share one memory with the AI session you choose.**
 
-[简体中文](docs/README.zh-CN.md) · [Website](https://fundlix.net/pass/en/) · [Developer docs](https://fundlix.net/developers/pass/) · [⭐ Star on GitHub](https://github.com/hpoenixf/fundlix-pass) · [Contribute](CONTRIBUTING.md)
+[简体中文](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/README.zh-CN.md) · [Website](https://fundlix.net/pass/en/) · [Developer docs](https://fundlix.net/developers/pass/) · [⭐ Star on GitHub](https://github.com/hpoenixf/fundlix-pass) · [Contribute](https://github.com/hpoenixf/fundlix-pass/blob/main/CONTRIBUTING.md)
+
+**Reading this on npm under `@fundlix/pass`?** This package is the independent experimental core SDK, CLI and MCP for synthetic record and context-handoff workflows. [Start with the installed SDK quickstart](docs/core-quickstart.md). For use with a coding assistant, choose its separately published adapter in the table below.
 
 You want Codex to use TypeScript in examples. You also have a writing preference for weekly reports. Keep both in one encrypted local vault. When Codex requests access, select the first record, review the session and full text in your terminal, then type `SHARE`. The second record stays in the vault. Choose again when you switch to OpenCode or DeepSeek Harness.
 
@@ -10,7 +12,7 @@ You want Codex to use TypeScript in examples. You also have a writing preference
 
 ## Choose your assistant
 
-**1.2.2 supports Linux x64 and offers an [Apple Silicon source preview](docs/mac-desktop.md).**
+**1.2.2 supports Linux x64 and offers an [Apple Silicon source preview](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).**
 On macOS, use fictional data in a temporary home on local APFS. Run
 `fundlix-pass-memory setup` or `fundlix-dsh-memory setup` to compile the
 shared Swift service locally. Run `doctor`, then keep `serve` open for sharing.
@@ -21,9 +23,9 @@ the adapter you need; the general SDK and MCP remain separate experiments.
 
 | Entry point | Published version | Get started |
 | --- | --- | --- |
-| DeepSeek Harness (DSH Web) | [1.2.2](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.2) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
-| Codex CLI / OpenCode | [1.2.2](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.2) | [Install both adapters from one package](docs/private-hosts.md) |
-| General SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [Synthetic preview](#npm-preview--npm-实验预览) |
+| DeepSeek Harness (DSH Web) | [1.2.2](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.2) | [First session](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/dsh-first-session.en.md) · [中文教程](https://github.com/hpoenixf/fundlix-pass/blob/main/integrations/dsh/README.md) |
+| Codex CLI / OpenCode | [1.2.2](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.2) | [Independent package guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/pass-plugins-readme.md) |
+| General SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [Core quickstart](docs/core-quickstart.md) |
 
 The published host adapters target trusted, single-user Linux machines (DSH Web
 0.4.0-rc.2, Codex CLI 0.180.0, OpenCode [2.0.6](docs/private-hosts.md#opencode-206) and 1.19.6). Store a fictional preference in
@@ -75,16 +77,16 @@ npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1
 ```
 
 For the published coding-agent plugins, use the separate package and [host setup guide](docs/private-hosts.md).
-The [installed fixture guide](docs/mcp-stdio.md) covers the synthetic SDK and MCP.
+**Building your own agent?** Follow the [independent SDK quickstart](docs/core-quickstart.md) to create two fictional preferences and export one selected briefing in identical JSON and Markdown. The [installed fixture guide](docs/mcp-stdio.md) covers the synthetic MCP path. Both run offline without a model account.
 
 <a name="architecture-and-design-principles--架构与设计原则"></a>
 <a name="roadmap--当前范围与后续"></a>
 
 ## Learn more
 
-[DSH installation and recovery](integrations/dsh/README.md) · [1.2.2 release and current limits](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.2) · [Historical DSH 1.0 review (中文)](docs/dsh-1.0-review.zh-CN.md)
+[DSH installation and recovery](https://github.com/hpoenixf/fundlix-pass/blob/main/integrations/dsh/README.md) · [1.2.2 release and current limits](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.2) · [Historical DSH 1.0 review (中文)](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/dsh-1.0-review.zh-CN.md)
 
-[What's available and what's next](docs/project-status.md) ·
+[What's available and what's next](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/project-status.md) ·
 [Record contract](docs/records-and-sync.md) ·
 [Security limits](docs/security.md) ·
 [Open issues](https://github.com/hpoenixf/fundlix-pass/issues)
@@ -93,6 +95,6 @@ The [installed fixture guide](docs/mcp-stdio.md) covers the synthetic SDK and MC
 
 ## Contribute
 
-[Find your first issue and run the checks](CONTRIBUTING.md).
+[Find your first issue and run the checks](https://github.com/hpoenixf/fundlix-pass/blob/main/CONTRIBUTING.md).
 
 [MIT license](LICENSE)
