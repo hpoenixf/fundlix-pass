@@ -15,7 +15,7 @@ import {
 } from '../domain/records.mjs';
 import { initializeGenerations, generations, MAX_GENERATION } from '../storage/generations.mjs';
 import { keyIdValid } from '../security/sealed.mjs';
-import { previewConversationExtraction } from '../import/conversation.mjs';
+import { previewConversationExtraction } from '../domain/conversation.mjs';
 
 const STATE = 'fundlix-pass-state@1';
 const RECEIPT = 'fundlix-pass-receipt@1';
