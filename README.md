@@ -82,7 +82,7 @@ The [installed fixture guide](docs/mcp-stdio.md) covers the synthetic SDK and MC
 
 ## Learn more
 
-[DSH installation and recovery](integrations/dsh/README.md) · [DSH support and limits (中文)](docs/dsh-1.0-review.zh-CN.md)
+[DSH installation and recovery](integrations/dsh/README.md) · [1.2.2 release and current limits](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.2) · [Historical DSH 1.0 review (中文)](docs/dsh-1.0-review.zh-CN.md)
 
 [What's available and what's next](docs/project-status.md) ·
 [Record contract](docs/records-and-sync.md) ·
