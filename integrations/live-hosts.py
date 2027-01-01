@@ -287,6 +287,9 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127
     provider = 'http://127.0.0.1:'+str(server.server_port)+'/v1'
     agent = None
     if mac:
+        def expired(*_):
+            raise TimeoutError('Desktop acceptance deadline reached')
+        signal.signal(signal.SIGALRM, expired)
         signal.alarm(480)
         env['FUNDLIX_PASS_MACOS_PREVIEW'] = '1'
     try:
@@ -303,6 +306,7 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127
         else:
             opencode(home,env,provider)
     finally:
+        if mac: signal.alarm(0)
         if agent:
             agent.terminate()
             agent.wait(timeout=10)

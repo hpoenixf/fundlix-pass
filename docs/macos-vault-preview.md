@@ -1,7 +1,7 @@
 # Apple Silicon 本地库验收 · #93
 
 仅限源码构建和虚构数据。公开发布的 DSH 1.1.0 与 Codex、OpenCode 1.0.0 仍仅支持 Linux。
-本阶段只验证共享加密库和终端，不开放 macOS 记忆分享。不要在个人主目录或日常账号上试用。
+此脚本仅验证共享加密库和终端，未启动授权服务时必须拒绝分享。另见[Swift 服务和宿主验收](mac-desktop.md)。不要在个人主目录或日常账号上试用。
 不要将安装成功或 CI 通过视为已完成桌面 Keychain、锁屏和睡眠验收。
 
 在隔离的 Apple Silicon 测试账户中使用 Node.js 24.24.0、Python 3 和本地 APFS。

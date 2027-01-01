@@ -20,6 +20,10 @@ then choose what another assistant receives.
 
 ## Choose your assistant
 
+**1.2.0 Apple Silicon candidate** · [Desktop test guide and compatibility](docs/mac-desktop.md).
+The local Swift helper is a source build for fictional data. Developer ID signing, notarization
+and desktop qualification are still pending. The published versions below remain Linux releases.
+
 DSH, Codex and OpenCode share the local private-memory implementation. Install only
 the adapter you need; the general SDK and MCP remain separate experiments.
 

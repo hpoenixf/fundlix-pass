@@ -2,6 +2,8 @@
 
 Start with a fictional preference, such as “Prefer TypeScript in code examples.” Keep storage and sharing separate. This is an unofficial integration, not a DeepSeek product.
 
+The [Apple Silicon candidate](mac-desktop.md) uses a separate foreground service and remains unpublished.
+
 ## Scope and safety
 
 Use trusted, single-user Linux, Node.js 24.24.0 or later 24.x, npm, `flock` and `systemd-ask-password`. DSH sharing was qualified on DSH Web 0.4.0-rc.2 with `/usr/bin/keyctl` and a usable read/write kernel session keyring. The plugin has not received an independent security audit; use only low-sensitivity text you can recreate. Do not use passwords, secrets, financial records, another person's private information, shared hosts or untrusted plugins.
