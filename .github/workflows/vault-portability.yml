@@ -5,6 +5,8 @@ on:
     paths:
       - 'src/private/**'
       - 'integrations/vault-*'
+      - 'integrations/dsh/input-test.py'
+      - 'integrations/dsh/durability.test.mjs'
       - '.github/workflows/vault-portability.yml'
 permissions:
   contents: read
@@ -25,6 +27,17 @@ jobs:
           node-version: '24.24.0'
           package-manager-cache: false
       - run: bash integrations/vault-test.sh
+      - name: Native metadata, TTY, process locks and killed writers
+        env:
+          FUNDLIX_PASS_LANG: en
+          FUNDLIX_PASS_MACOS_PREVIEW: '1'
+        run: |
+          export TMPDIR="$(cd "$RUNNER_TEMP" && pwd -P)"
+          if [[ "$RUNNER_OS" == macOS ]]; then /usr/bin/python3 -IB integrations/vault-metadata.py "$TMPDIR"; fi
+          node integrations/vault-locks.mjs
+          cd integrations/dsh
+          python3 input-test.py
+          node --test durability.test.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: fixture-${{ matrix.os }}

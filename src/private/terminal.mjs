@@ -22,6 +22,11 @@ function finish(ok) {
   }
 }
 const timer = setTimeout(() => finish(false), 120000);
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT']) {
+  process.once(signal, () => finish(false));
+}
+stdin.on('end', () => finish(false));
+stdin.on('error', () => finish(false));
 stdin.setRawMode(true);
 stderr.write('\x1b[?2004h' + process.argv[2]);
 function byte(c) {

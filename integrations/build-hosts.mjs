@@ -14,12 +14,12 @@ mkdirSync(out, { mode: 0o700 });
 function write(file, value) {
   const path = join(out, file);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });
+  writeFileSync(path, Buffer.isBuffer(value) || typeof value === 'string' ? value : JSON.stringify(value, null, 2) + '\n', { flag: 'wx' });
 }
 const { version } = pkg;
 for (const host of ['codex', 'opencode']) {
-  for (const file of ['host', 'grants', 'vault', 'locale']) {
-    write(host + '/private/' + file + '.mjs', readFileSync(join(source, '../src/private', file + '.mjs'), 'utf8'));
+  for (const file of ['host.mjs', 'grants.mjs', 'vault.mjs', 'locale.mjs', 'platform.mjs', 'mac-storage.py']) {
+    write(host + '/private/' + file, readFileSync(join(source, '../src/private', file)));
   }
   for (const file of host === 'codex' ? ['hook'] : ['index', 'worker']) {
     const path = host + '/' + file + '.mjs';
