@@ -14,9 +14,24 @@
 - **让资料可携带。** 明确选择合成记录导入导出，保留来源和版本。
 - **保持独立。** 零第三方运行时依赖，不需要模型 API、云账号或 Fundlix Agent。
 
-**要在 DeepSeek Harness 里用记忆？** 参阅[独立 DSH 插件安装教程](../integrations/dsh/README.md)。
-Linux 上可单独加密管理文字。分享一条记忆给 DSH Web 0.4.0-rc.2，须在终端授权并在会话中选择。
-仅建议试用低敏内容。撤销只影响后续上下文，历史副本可能保留。插件尚无独立安全审计。
+## 选择你的 AI 助手
+
+DSH、Codex 和 OpenCode 共用本地私人记忆实现，按需安装；通用 SDK 与 MCP 仍是独立实验能力。
+
+| 使用入口 | 已发布版本 | 开始体验 |
+| --- | --- | --- |
+| DeepSeek Harness（DSH Web） | [1.1.0](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.1.0) | [中文安装与首次分享](../integrations/dsh/README.md) · [English](dsh-first-session.en.md) |
+| Codex CLI / OpenCode | [1.0.0](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.0.0) | [同一包安装两种插件](private-hosts.md)（英文） |
+| 通用 SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [合成数据实验](#npm-preview--npm-实验预览) |
+
+已发布的宿主插件适用于可信的单用户 Linux（DSH Web 0.4.0-rc.2、
+Codex CLI 0.180.0、OpenCode 1.19.6）。先在本地加密库记下一条虚构偏好，
+由你亲自在终端确认，再让发起请求的会话读取这条记录。本地管理无需模型或账号。
+DSH 在授权有效期内可重复使用所选记录；Codex 和 OpenCode 每次授权只读一次。
+撤销只阻止后续读取，已进入模型上下文或历史的副本可能保留。
+仅试用可重新创建的低敏文字；暂无独立安全审计，不承诺隔离同账户恶意程序。
+[macOS 原生支持正在推进](https://github.com/hpoenixf/fundlix-pass/issues/93)，
+已发布的原生会话分享目前仅支持 Linux。
 
 > **Pass 核心库和 MCP 为实验 alpha，仅限合成数据。** 不得输入真实姓名、私人记忆或对话、
 > 账单、保单、密码或密钥，即使改成 fixture 标签也不行。CLI/MCP 的
@@ -51,13 +66,13 @@ node examples/demo-startup-briefing.mjs
 
 ```sh
 npm init -y
-npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.1
+npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1.0-alpha.2
 ./node_modules/.bin/fundlix-pass --help
 ```
 
-[0.1.0-alpha.1](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.1)
-是已独立核验的公开实验版，不是稳定版。当前源码可能有更新的实验能力；
-详见[安装包合成示例](mcp-stdio.md)。
+[0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2)
+是已独立核验的公开实验版，不是稳定版。通用 SDK、CLI 和 MCP 的合成数据示例详见[安装包指南](mcp-stdio.md)。
+如需 Codex/OpenCode 插件，请使用独立安装包及[宿主安装指南](private-hosts.md)。
 
 <a name="architecture-and-design-principles--架构与设计原则"></a>
 <a name="roadmap--当前范围与后续"></a>
