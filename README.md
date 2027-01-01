@@ -1,7 +1,5 @@
 # Fundlix Pass
 
-[Linux private memory · Codex and OpenCode plugins 1.0.0](docs/private-hosts.md)
-
 **Personal data sync and protection for the AI era.**
 
 > Your data should follow you, not your AI.
@@ -20,11 +18,27 @@ then choose what another assistant receives.
 - **Stay independent.** No third-party runtime dependencies, model API,
   cloud account or Fundlix Agent required.
 
-**Using DeepSeek Harness?** [English first-session quickstart](docs/dsh-first-session.en.md) · [完整中文安装指南](integrations/dsh/README.md)
-for a Linux encrypted text vault. Sharing a single record with DSH Web
-0.4.0-rc.2 requires terminal approval and a session selection. Use only
-low-sensitivity text. Revocation affects future context, and copies may
-remain in history. This separate package has no independent security audit.
+## Choose your assistant
+
+DSH, Codex and OpenCode share the local private-memory implementation. Install only
+the adapter you need; the general SDK and MCP remain separate experiments.
+
+| Entry point | Published version | Get started |
+| --- | --- | --- |
+| DeepSeek Harness (DSH Web) | [1.1.0](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.1.0) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
+| Codex CLI / OpenCode | [1.0.0](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.0.0) | [Install both adapters from one package](docs/private-hosts.md) |
+| General SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [Synthetic preview](#npm-preview--npm-实验预览) |
+
+The published host adapters target trusted, single-user Linux machines (DSH Web
+0.4.0-rc.2, Codex CLI 0.180.0, OpenCode 1.19.6). Store a fictional preference in
+the encrypted local vault, approve it yourself in the terminal, and let the
+requesting session read only that selected record. No model or account is
+needed for local vault management. DSH can reuse a selection during its grant
+window; Codex and OpenCode grants are one-read. Clearing stops future reads,
+not copies already in model context or history. Use low-sensitivity,
+recreatable text only; no independent security audit or claim of hostile-host
+isolation. [macOS native support is in progress](https://github.com/hpoenixf/fundlix-pass/issues/93);
+published native session-sharing support is Linux only.
 
 > **Default SDK and MCP · experimental alpha · synthetic data only.** Never use real names,
 > private conversations or memories, bills, policies, passwords or keys,
@@ -64,9 +78,8 @@ npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1
 ./node_modules/.bin/fundlix-pass --help
 ```
 
-For the Linux Codex and OpenCode preview, run `./node_modules/.bin/fundlix-pass-plugins NEW_DIRECTORY`
-and follow the [host setup and limitations](docs/private-hosts.md). Use only invented records.
-The [installed fixture guide](docs/mcp-stdio.md) covers the separate synthetic SDK and MCP.
+For the published coding-agent plugins, use the separate package and [host setup guide](docs/private-hosts.md).
+The [installed fixture guide](docs/mcp-stdio.md) covers the synthetic SDK and MCP.
 
 <a name="architecture-and-design-principles--架构与设计原则"></a>
 <a name="roadmap--当前范围与后续"></a>
