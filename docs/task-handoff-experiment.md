@@ -1,8 +1,10 @@
 # Manual selected task handoff / 跨 Agent 手动任务交接
 
-**Synthetic source and unpublished package candidate (#57).** No personal data, actual
-conversations, private code or credentials. The published alpha.1 does not include this endpoint; no
-automatic sync, vendor adapter, model call, or execution.
+**Synthetic source and published alpha.2 experiment (#57).** No personal data, actual
+conversations, private code or credentials. The original alpha.1 did not ship
+this endpoint. The [alpha.2 package](https://github.com/hpoenixf/fundlix-pass/releases/tag/v0.1.0-alpha.2)
+includes the SDK export and two CLI commands; no automatic sync, vendor adapter,
+model call, execution, or real-data qualification.
 
 A host supplies an explicitly reviewed, invented task and selects current
 memory records in one member scope, using the existing startup briefing
@@ -38,7 +40,7 @@ const checked = verifyTaskHandoff(recipientPass, {
 })
 ```
 
-In a locally built, unpublished candidate, import the same helpers from
+In an installed alpha.2 preview or the corresponding locally built package, import the same helpers from
 `@fundlix/pass/task-handoff`. For the source CLI, use the existing synthetic
 vault binding with `task-handoff < selection.json` and
 `verify-task-handoff < review.json`. The review JSON must carry the same

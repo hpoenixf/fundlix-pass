@@ -1,18 +1,18 @@
 # Pass Connect: local synthetic MCP
 
-One synthetic-only experimental package, `@fundlix/pass` (version `0.1.0-alpha.1` preview candidate; target npm tag `next`), exposes the existing SDK, `fundlix-pass` CLI and `fundlix-pass-mcp` local process. All three use the same record service. This is an offline contract test for [#3](https://github.com/hpoenixf/fundlix-pass/issues/3), not proof of registry publication, production integration, full MCP implementation or real account authorization.
+The published experimental package [`@fundlix/pass@0.1.0-alpha.2`](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) (npm `next`, with `latest` still alpha.1 as of 2027-01-01) exposes the synthetic SDK, `fundlix-pass` CLI and `fundlix-pass-mcp` local process. All three use the same record service. The [alpha.2 release](https://github.com/hpoenixf/fundlix-pass/releases/tag/v0.1.0-alpha.2) also ships the separate native private-memory CLI/adapter generator; this guide is only for the synthetic stdio contract for [#3](https://github.com/hpoenixf/fundlix-pass/issues/3). Publication is independent of specific client qualification, production integration, full MCP implementation or real account authorization. See the [native hosts guide](private-hosts.md) for the separately published 1.2.2 native adapters.
 
 ## Explicit one-record opt-in
 
 The local operator selects an existing synthetic vault, its owner, one member and an exact record UUID. The process may return only that record's current active revision. Launch it only for a local trusted client authorized to receive that fixture; closing the process ends this selection. The process does not discover a vault or pick a default owner, expand its selected scope, use a remote URL, or configure clients automatically.
 
 ```sh
-# Local source tree; install steps below are for the same candidate tarball.
+# Local source tree; installed-package checks below exercise the same entrypoint.
 node src/mcp/stdio.mjs --synthetic --vault ./demo-pass --owner fixture-owner-demo \
   --member fixture-member-main --record RECORD_UUID
 ```
 
-Replace `RECORD_UUID` with a selected active fixture record ID from the existing CLI read/create receipt. The installed executable is `fundlix-pass-mcp` with exactly those arguments. No separate application, daemon, listening port, credential, build/compiler or container. This candidate's key derivation is publicly known and **must not protect real information**. There is no OS security or client identity attestation beyond the existing synthetic local binding.
+Replace `RECORD_UUID` with a selected active fixture record ID from the existing CLI read/create receipt. The installed executable is `fundlix-pass-mcp` with exactly those arguments. No separate application, daemon, listening port, credential, build/compiler or container. This synthetic profile's key derivation is publicly known and **must not protect real information**. There is no OS security or client identity attestation beyond the existing synthetic local binding.
 
 This opt-in is a live grant to the selected record identity, not just the initial revision; later active updates are visible while that client process remains authorized. For a one-time handoff of reviewed exact current memory revisions, use the separate [manual startup briefing](records-and-sync.md#manual-cross-agent-startup-briefing) instead. Launch only for a client that needs this record, stop the process to end future reads, and reselect deliberately for another client. Closing or tombstoning is not a way to erase copies a client previously received. The local fixture does not attest a particular vendor identity or authenticate a remote client.
 
@@ -37,7 +37,7 @@ Only `read_context` is listed, with an empty argument object and read-only annot
 
 No supported-vendor MCP client has been verified yet. No HTTP/SSE, sampling, elicitation, resources, prompts, lifecycle task features or automatic connection setup is implemented.
 
-## One candidate package: offline consumer
+## Current preview: offline consumer
 
 In a source checkout on qualified Linux + Node 24.24.0, use `npm test` to run the actual local tarball and clean-install qualification. To make a local tarball:
 
@@ -46,11 +46,11 @@ npm pack --dry-run --json --ignore-scripts --offline
 npm pack --json --ignore-scripts --offline
 ```
 
-Install the resulting `fundlix-pass-0.1.0-alpha.1.tgz` in an empty consumer directory on the same qualified host. Establish its own package boundary so npm cannot select a parent project, with no dependency fetch or installs elsewhere:
+For a checkout pinned to alpha.2, install the resulting `fundlix-pass-0.1.0-alpha.2.tgz` in an empty consumer directory on the same qualified host. For a later checkout, use the actual filename from `npm pack` rather than pretending it is this release. Establish its own package boundary so npm cannot select a parent project, with no dependency fetch or installs elsewhere:
 
 ```sh
 printf '%s\n' '{"private":true,"type":"module"}' > package.json
-npm --prefix "$PWD" install --offline --ignore-scripts --no-audit --no-fund --package-lock=false /absolute/path/fundlix-pass-0.1.0-alpha.1.tgz
+npm --prefix "$PWD" install --offline --ignore-scripts --no-audit --no-fund --package-lock=false /absolute/path/fundlix-pass-0.1.0-alpha.2.tgz
 ```
 
 The package deliberately ships only the explicit runtime files and contract documentation plus npm's README, LICENSE and package metadata. Source checkout examples and tests, caches, vaults, keys/credential files, logs and repository metadata are excluded.
@@ -76,4 +76,4 @@ printf '%s\n' '{"members":["fixture-member-main"]}' | ./node_modules/.bin/fundli
 printf '%s\n' '{"operationId":"demo-one","expectedGeneration":0,"input":{"kind":"memory","memberId":"fixture-member-main","provenance":{"source":"synthetic-fixture","asOf":"2026-01-31","evidenceSha256":null},"value":{"category":"preference","confidence":"unverified","text":"fixture: prefers dewdrop tea"}}}' | ./node_modules/.bin/fundlix-pass --synthetic --vault ./demo-pass --owner fixture-owner-demo create
 ```
 
-This local qualification does not establish an actual registry upload. Install the exact public preview only after independent version and integrity readback, never a staging placeholder. Tests compare the full record returned by the installed SDK, CLI and stdio process, without a model or vendor client. Mac, Windows, real identity/security, real personal-data mode, hosted or remote sync and any integration with an existing AI service are unqualified.
+This local qualification checks the exact locally packed artifact, not a registry upload or a named client. To use the already published alpha.2, confirm its registry version and integrity against the release, then install the pinned package, never a staging placeholder. Tests compare the full record returned by the installed SDK, CLI and stdio process without a model or vendor client. The synthetic core/stdio profile has no Mac or Windows qualification, real identity/security, real personal-data mode or hosted/remote sync. Native host plugins have their own scope and do not establish MCP client compatibility. [#111](https://github.com/hpoenixf/fundlix-pass/issues/111) tracks the independent Claude Code synthetic client check.

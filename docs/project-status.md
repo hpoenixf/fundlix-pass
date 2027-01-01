@@ -9,29 +9,45 @@ Pass is an independent, local-first Personal Data Passport. Its purpose is
 to let owners carry select personal records between AI tools, without requiring
 Fundlix Agent, OpenBao, a model API, a cloud account or remote database.
 
-The published experimental package [`@fundlix/pass@0.1.0-alpha.1`](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.1)
-is available on npm `next`; the initial `latest` also points to this alpha,
-not a stable release. Its original registry tarball SHA-256 is
-`c5cd5b2130e10f32184c222d7fb1bbb41e2a36526bad55cf39c5a38f5cdc8cc6`.
-An independent anonymous cold installation and synthetic SDK, CLI and local
-stdio MCP execution were verified. Pin the exact package version; never use a
-staging placeholder. The package excludes the source checkout examples and
-tests. See [installed and local package qualification](mcp-stdio.md) and the
+The current published general-purpose preview is
+[`@fundlix/pass@0.1.0-alpha.2`](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2)
+(`next`); `latest` still points to the initial alpha.1, not a stable
+release (registry tags checked 2027-01-01). Pin the exact version. The
+[alpha.2 release](https://github.com/hpoenixf/fundlix-pass/releases/tag/v0.1.0-alpha.2)
+records expected tarball SHA-256
+`845c243c483ee09901276c44c99230520c0d191ce30df6ad75264e6ea4b14150`.
+Its tagged manifest includes the SDK, synthetic CLI and local stdio MCP,
+plus the separate Linux private-memory CLI and adapter generator. The
+published host adapters also have their own 1.2.2 releases; see the table.
+Package availability alone does not establish compatibility with a named
+client or qualify real personal data.
+
+The original [alpha.1 package](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.1)
+remains a historical evidence point: registry tarball SHA-256
+`c5cd5b2130e10f32184c222d7fb1bbb41e2a36526bad55cf39c5a38f5cdc8cc6`,
+independent anonymous cold installation and synthetic SDK/CLI/stdio checks.
+Do not apply that receipt to a different version. See
+[installed and local package qualification](mcp-stdio.md) and the
 [release process](../NPM-PUBLISHING.md).
 
-已发布的 alpha 只支持虚构合成数据。当前 main 的后续实验与 npm 已发布制品
-不是一回事，不能默认等同于已发布能力。
+通用 SDK、CLI 和 MCP 仍是仅限虚构合成数据的 alpha；独立私人记忆宿主插件
+按自己公布的版本和平台验收范围使用。源码、发布制品、实机验证分别记录。
 
 | Path / 路径 | Evidence / 边界 |
 | --- | --- |
 | Ordinary memories, ledger records, policies and references | Synthetic typed, versioned records and explicit local export/import. [Core contract](records-and-sync.md). |
-| Cross-assistant memory | Read-only synthetic conversation extraction preview, explicit selected memory briefing and opt-in one-record stdio MCP. Manual handoff in the published package. The separately published [DSH plugin](../integrations/dsh/README.md) provides local Linux encrypted text and opt-in, time-limited sharing. [DSH scope and limits](dsh-1.0-review.zh-CN.md). No automatic sync. [Conversation contract](conversation-import.md), [MCP](mcp-stdio.md). |
-| Current source experiments | Source-only selected original-byte and conversation retention, protected fixture key lifecycle, verified original-to-fact link recovery, selected archive metadata; task handoff is now a synthetic unpublished SDK/CLI candidate. These experiments remain separate from the initial published alpha and are not real-data security qualification. See the roadmap links below. |
+| Cross-assistant synthetic memory | Read-only synthetic conversation extraction preview, explicit selected memory briefing and opt-in one-record stdio MCP. Alpha.2 ships manual selected task handoff through SDK and CLI; not a vendor integration. [Conversation contract](conversation-import.md), [MCP](mcp-stdio.md), [task handoff](task-handoff-experiment.md). No automatic sync. |
+| DSH Web native plugin | [@fundlix/dsh-pass 1.2.2](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.2), independently published. DSH Web 0.4.0-rc.2, trusted single-user local Linux x64: owner-reviewed, time-limited sharing of low-sensitivity recreatable text. Apple Silicon is a temporary-home, fictional-data source preview; [current release and limits](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.2). |
+| Codex CLI / OpenCode native plugins | [@fundlix/pass-plugins 1.2.2](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.2), shared local private-memory implementation, one-read grants; [host guide](private-hosts.md). Same Linux / Mac-preview scope. This is not stdio MCP client qualification; already disclosed text may remain in the host. |
+| Additional source experiments | Selected original-byte and conversation retention, protected fixture key lifecycle, verified original-to-fact link recovery and selected archive metadata are tracked independently in the roadmap. Their synthetic/source evidence is not real-data security qualification. Do not infer publication or platform acceptance from a source experiment. |
 | Core preview and private files | The core preview has no qualified production vault, real personal-data mode, hosted sync, actual OCR or end-to-end Agent integration. |
 
 **Never use real names, private memories or histories, account credentials,
-keys, statements, bills, policies or personal documents in these paths, even
-by relabeling them as fixtures.** Synthetic markers are not a privacy
+keys, statements, bills, policies or personal documents in the synthetic core,
+even by relabeling them as fixtures.** The separate native plugins are limited
+to low-sensitivity, recreatable text on qualified trusted hosts; never use
+passwords, keys or financial documents, and use only fictional data in the Mac
+source preview. Synthetic markers are not a privacy
 classifier. The CLI and MCP keys are publicly derivable, and the injected SDK
 fixture-key provider is not qualified for personal data. [Full security and
 operating limitations](security.md) distinguish encryption, local permission
@@ -92,8 +108,10 @@ For a selected memory handoff, the existing
 - [#3](https://github.com/hpoenixf/fundlix-pass/issues/3): Pass Connect,
   [manual selected briefing](records-and-sync.md#manual-cross-agent-startup-briefing)
   and [explicit memory confirmation](records-and-sync.md#confirm-a-current-unverified-memory);
-  unpublished synthetic SDK/CLI candidate [#57 task handoff](task-handoff-experiment.md). No claim of
-  vendor support or automatic synchronization.
+  alpha.2 synthetic SDK/CLI [#57 task handoff](task-handoff-experiment.md).
+  Published native host plugins have their own version and scope; general
+  MCP compatibility with a named client is tracked separately (see
+  [#111](https://github.com/hpoenixf/fundlix-pass/issues/111)). No automatic synchronization.
 - [#4](https://github.com/hpoenixf/fundlix-pass/issues/4): owner-reviewed
   document extraction, [source-only raw fixture retention](financial-original-fixture-experiment.md),
   [#54 protected association cold recovery](financial-link-v2-contract-draft.md)

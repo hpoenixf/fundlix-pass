@@ -81,7 +81,7 @@ npm install --save-exact --ignore-scripts --no-audit --no-fund @fundlix/pass@0.1
 
 ## 了解更多
 
-[DSH 安装和恢复](../integrations/dsh/README.md) · [DSH 验证范围和平台评估](dsh-1.0-review.zh-CN.md)
+[DSH 安装和恢复](../integrations/dsh/README.md) · [1.2.2 发行与当前边界](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.2) · [DSH 1.0 历史评审](dsh-1.0-review.zh-CN.md)
 
 [当前能力与路线图](project-status.md) ·
 [记录与同步协议](records-and-sync.md) ·
