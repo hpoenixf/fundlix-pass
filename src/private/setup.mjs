@@ -32,7 +32,7 @@ function inspect(path) {
   return digest(path);
 }
 export function setup() {
-  check(macPreview, msg('需要 Apple Silicon Mac 和 Node.js 24.24+ (<25)。', 'Requires Apple Silicon and Node.js 24.24+ (<25).'));
+  check(macPreview, msg('需要 Apple Silicon Mac 和 Node.js 24.24+ (24.x) / 26.11.1+ (26.x)。', 'Requires Apple Silicon and Node.js 24.24+ (24.x) / 26.11.1+ (26.x).'));
   check(hasSource(), pluginHint());
   check(toolchain(), toolsHint());
   check(localAPFS(homedir(), true), msg('请检查主目录是否属于当前用户、位于本地 APFS 且权限与 ACL 合规。',

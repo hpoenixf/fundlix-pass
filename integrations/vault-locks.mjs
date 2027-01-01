@@ -10,6 +10,7 @@ import { transaction, readTransaction, grantTransaction, commit, readBytes } fro
 
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'pass-locks-')));
 process.env.HOME = home;
+process.env.FUNDLIX_PASS_LANG = 'en';
 const dir = join(home, '.fundlix-private');
 const sentinel = join(home, 'partial');
 const run = (lock, fn) => [ '--input-type=module', '-e',

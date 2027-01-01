@@ -1,15 +1,15 @@
-import { macPreview } from '../../src/private/platform.mjs';
+import { macPreview, supportedNode } from '../../src/private/platform.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, realpathSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url)));
 const marker = 'fixture-must-not-be-echoed';
 function cli(t, ...args) {
-  const home = mkdtempSync(join(tmpdir(), 'pass-help-'));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'pass-help-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const result = spawnSync(process.execPath, [join(import.meta.dirname, 'memory-cli.mjs'), ...args],
     { env: { HOME: home, PATH: home }, encoding: 'utf8', input: marker, timeout: 15000 });
@@ -64,5 +64,13 @@ test('explicit language overrides inherited locale', () => {
       { env: { LANG: 'en_US.UTF-8', FUNDLIX_PASS_LANG: lang }, encoding: 'utf8' });
     assert.equal(result.status, 0);
     assert.match(result.stdout, macPreview ? (lang === 'en' ? /macOS vault preview/ : /macOS 本机库预览/) : expected);
+  }
+});
+
+test('private plugins support the qualified Node lines only', () => {
+  assert.equal(pkg.engines.node, '>=24.24.0 <25 || >=26.11.1 <27');
+  for (const version of ['24.24.0', '24.25.1', '26.11.1', '26.12.0']) assert.ok(supportedNode(version));
+  for (const version of ['22.21.0', '24.23.9', '25.9.0', '26.11.0', '26.11.1-rc.1', '27.0.0']) {
+    assert.equal(supportedNode(version), false);
   }
 });

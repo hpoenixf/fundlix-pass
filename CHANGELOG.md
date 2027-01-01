@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased · private memory
+
+- Check all five Apple Silicon read descriptors in one Python process. Keep the shared lock, signature verification and per-call ACL checks. The foreground agent also validates its own lock before opening the socket. Stop the old agent and run `setup` again after upgrading.
+- Build Swift with a disposable module cache. Make the lock and crash tests independent of the shell language and the macOS temporary-directory alias.
+- Reclaim verified staging files after an interrupted write without loading the ciphertext. Linux uses a private staging directory so that backups made with legacy filenames remain untouched.
+- Enable Node 26.11.1 and later 26.x for the private vault and plugin CLI alongside Node 24.24.0 and later 24.x. The preview SDK and the DSH host have separate runtime requirements.
+
 ## 1.2.1 · OpenCode 2.0.6
 
 - Load the [OpenCode 2 directory](docs/private-hosts.md#opencode-206) with an interactive standalone server. OpenCode 1.19.6 keeps its file entry.

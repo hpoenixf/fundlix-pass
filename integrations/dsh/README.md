@@ -6,6 +6,8 @@
 
 Apple Silicon 提供[源码安装预览](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md)。仅限临时主目录和虚构记录。安装后先运行 `fundlix-dsh-memory setup` 和 `fundlix-dsh-memory doctor`，需要分享时另开终端运行 `fundlix-dsh-memory serve`。安装时不会自动编译。下文适用于 Linux x64。
 
+1.2.1 之后的源码也可用 Node 26.11.1 起的 26.x 运行私人库和 CLI。下方 1.2.1 安装和完整 DSH 流程请继续用 24.24.0 起的 24.x。DSH Web 0.4.0-rc.2 在 26.x 上至少要求 26.13.1，演示 SDK 依赖仅声明支持 24.x，可能触发 `EBADENGINE` 或严格安装失败。Linux 新版在写锁内清理 `.pass-staging` 中的暂存文件，保留库根目录可能属于旧备份的同名文件。
+
 ## 私人记忆 · Linux 本地版 1.2.1
 
 在本机记下“代码示例优先用 TypeScript”，下次使用 DeepSeek Harness（DSH）时，可以只把这一条交给当前会话。**只用终端管理加密库时无需 DSH、模型账号或 API Key。** 分享默认关闭，原文须经终端确认。

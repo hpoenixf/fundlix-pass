@@ -1,3 +1,4 @@
+import { supportedNode } from './platform.mjs';
 import { setup, toolchain, toolsHint, hasSource, pluginHint } from './setup.mjs';
 import { contextText, codexLimit } from './delivery.mjs';
 import { msg as translate } from './locale.mjs';
@@ -100,18 +101,17 @@ export function run(command, version) {
   function doctor() {
     const probe = (bin, args) => spawnSync(bin, args, { stdio: 'ignore', timeout: 3000 }).status === 0;
     const linux = process.platform === 'linux';
-    const [major, minor] = process.versions.node.split('.').map(Number);
     if (process.platform === 'darwin' && !macPreview) {
       console.log('Pass sharing (optional) disabled');
-      console.log(msg('需要 Apple Silicon、本机 APFS、Node.js 24.24+ (<25) 和已启用的源码预览。',
-        'Requires Apple Silicon, local APFS, Node.js 24.24+ (<25) and an enabled source preview.'));
+      console.log(msg('需要 Apple Silicon、本机 APFS、Node.js 24.24+ (24.x) / 26.11.1+ (26.x) 和已启用的源码预览。',
+        'Requires Apple Silicon, local APFS, Node.js 24.24+ (24.x) / 26.11.1+ (26.x) and an enabled source preview.'));
       process.exitCode = 1;
       return;
     }
     if (macPreview) {
       const local = localAPFS(homedir(), true);
       const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
-      console.log(command, version, '· macOS arm64 · Node.js 24.24+ (<25)');
+      console.log(command, version, '· macOS arm64 · Node.js 24.24+ (24.x) / 26.11.1+ (26.x)');
       console.log('Local APFS', local ? 'OK' : 'unavailable · check owner, ACL, local APFS and /usr/bin/python3 (xcode-select --install)');
       console.log('TTY', tty ? 'OK' : 'unavailable · ' + terminal);
       console.log('Swift toolchain', toolchain() ? 'OK' : 'unavailable · ' + toolsHint());
@@ -124,7 +124,7 @@ export function run(command, version) {
     }
     const checks = [
       ['Linux', linux, msg('仅支持 Linux 本地文件系统。macOS 和 Windows 暂无原生支持。', 'Linux local filesystems only. No native macOS or Windows support.')],
-      ['Node.js 24.24+ (<25)', major === 24 && minor >= 24, msg('请切换到已验证的 Node.js 24.24.0。', 'Use the tested Node.js 24.24.0 runtime.')],
+      ['Node.js 24.24+ (24.x) / 26.11.1+ (26.x)', supportedNode(process.versions.node), msg('请使用 Node.js 24.24.0 或 26.11.1。', 'Use Node.js 24.24.0 or 26.11.1.')],
       ['flock', linux && probe('/usr/bin/flock', ['--version']), msg('请安装 util-linux。', 'Install util-linux.')],
       ['systemd-ask-password', linux && probe('/usr/bin/systemd-ask-password',
         ['--timeout=120', '--emoji=no', '-n', '--echo=no', '--version']), msg('请检查 systemd 口令工具及选项支持。', 'Check systemd-ask-password and its options.')]

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { lstatSync, openSync, closeSync, constants as C, fstatSync, realpathSync } from 'node:fs';
 import { qualified } from './platform.mjs';
-import { selected, check, token, grantTransaction, readTransaction, readBytes, privateDir, macPreview, localAPFS } from './vault.mjs';
+import { selected, check, token, grantTransaction, nativeRead, privateDir, macPreview, localAPFS } from './vault.mjs';
 
 // The reviewed native executable is installed separately in the owner's
 // private directory. Never resolve it via PATH or a project/environment hook.
@@ -20,17 +20,23 @@ function nativeEndpoint() {
   return { bin, cwd, env: { LC_ALL: 'C' } };
 }
 export function verifyAgent(bin, st = lstatSync(bin, { bigint: true })) {
-  check(st.isFile() && st.uid === BigInt(process.getuid()) && st.nlink === 1n && (st.mode & 0o7777n) === 0o700n);
+  checkAgent(st);
   const fd = openSync(bin, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
   try {
     const opened = fstatSync(fd, { bigint: true });
     check(st.dev === opened.dev && st.ino === opened.ino && qualified(fd));
-    check(spawnSync('/usr/bin/codesign', ['--verify', '--strict', bin], {
-      timeout: 1200, stdio: 'ignore', env: { LC_ALL: 'C' }
-    }).status === 0);
-    const current = lstatSync(bin, { bigint: true });
-    check(current.dev === st.dev && current.ino === st.ino && current.ctimeNs === st.ctimeNs);
+    verifySignature(bin, st);
   } finally { closeSync(fd); }
+}
+function checkAgent(st) {
+  check(st.isFile() && st.uid === BigInt(process.getuid()) && st.nlink === 1n && (st.mode & 0o7777n) === 0o700n);
+}
+function verifySignature(bin, st) {
+  check(spawnSync('/usr/bin/codesign', ['--verify', '--strict', bin], {
+    timeout: 1200, stdio: 'ignore', env: { LC_ALL: 'C' }
+  }).status === 0);
+  const current = lstatSync(bin, { bigint: true });
+  check(current.dev === st.dev && current.ino === st.ino && current.ctimeNs === st.ctimeNs);
 }
 export function serve() {
   const { bin, cwd, env } = nativeEndpoint();
@@ -39,8 +45,10 @@ export function serve() {
   process.execve(bin, [bin, 'serve'], env);
 }
 function native(action, code, target, grant, owner) {
-  const { bin, cwd, env } = nativeEndpoint();
-  const input = Buffer.from(JSON.stringify({ action, code, target, grant, owner }));
+  return invoke(nativeEndpoint(), { action, code, target, grant, owner });
+}
+function invoke({ bin, cwd, env }, message) {
+  const input = Buffer.from(JSON.stringify(message));
   try {
     const r = spawnSync(bin, [], { cwd, env, input, maxBuffer: 2048, timeout: 1200, killSignal: 'SIGKILL' });
     try {
@@ -224,20 +232,15 @@ export function channel(host, session, owner) {
   if (macPreview) {
     // The service serializes state transitions. A shared vault lock spans
     // snapshot comparison and delivery. Revocation never waits on a TTY.
-    const access = (action, code) => readTransaction(() => {
-      const data = native(action, code, target);
-      const memory = selected(data);
-      check(data.until > Date.now());
-      return memory;
-    });
+    const access = (action, code) => nativeRead((cwd, bin, st) => {
+      checkAgent(st);
+      verifySignature(bin, st);
+      return invoke({ bin, cwd, env: { LC_ALL: 'C' } }, { action, code, target });
+    }, action === 'status');
     return {
       request: () => request(host, session, owner),
       pending: code => match(preflight(code), target).until,
-      approved: code => readTransaction(() => {
-        const { snapshot, until } = native('status', code, target);
-        check(createHash('sha256').update(readBytes()).digest('hex') === snapshot && until > Date.now());
-        return until;
-      }),
+      approved: code => access('status', code),
       read: code => access('read', code),
       consume: code => access('consume', code),
       clear(code) {

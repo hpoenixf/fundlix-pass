@@ -189,7 +189,20 @@ final class Agent {
 
 func serve(_ fd: Int32) throws {
     let lock = open("agent.lock", O_EXLOCK | O_NONBLOCK | O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
-    try require(lock >= 0 && desktop())
+    try require(lock >= 0)
+    defer { close(lock) }
+    var st = stat(), volume = statfs()
+    try require(fstat(lock, &st) == 0 && st.st_mode & S_IFMT == S_IFREG &&
+        st.st_nlink == 1 && st.st_uid == getuid() && st.st_mode & 0o7777 == 0o600)
+    try require(fstatfs(lock, &volume) == 0 && volume.f_flags & UInt32(MNT_LOCAL) != 0 &&
+        volume.f_flags & UInt32(MNT_RDONLY | MNT_REMOVABLE | MNT_IGNORE_OWNERSHIP) == 0)
+    try require(withUnsafeBytes(of: volume.f_fstypename) { $0.starts(with: "apfs\0".utf8) })
+    errno = 0
+    if let acl = acl_get_fd_np(lock, ACL_TYPE_EXTENDED) {
+        acl_free(UnsafeMutableRawPointer(acl))
+        throw Failure.denied
+    }
+    try require(errno == ENOENT && desktop())
     // setup may have replaced the binary while this process was starting.
     // Check again under the lifetime lock before touching the socket.
     var installed: SecStaticCode?, running: SecCode?

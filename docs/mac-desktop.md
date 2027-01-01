@@ -4,6 +4,12 @@ Linux x64 is supported. On Apple Silicon use only a trusted single-user Mac, a *
 
 请使用 Apple Silicon、Node.js 24.24.0 起的 24.x 和 Apple 命令行工具。缺失时运行 `xcode-select --install`，完成系统提示后重试。仅测试虚构记录，切勿复制个人库或日常宿主配置。以下终端使用隔离配置，不改变其他窗口。两包可单独安装，共用一份服务。正式 macOS 支持仍在 [#93](https://github.com/hpoenixf/fundlix-pass/issues/93) 跟踪。
 
+### Source checkout after 1.2.1 · 后续源码
+
+The private vault and both plugin CLIs also accept Node.js 26.11.1 and later 26.x. The published 1.2.1 packages still require Node 24.24.0 or later 24.x. Use Node 24 for the full DSH walkthrough. DSH Web 0.4.0-rc.2 requires at least 26.13.1 on the 26.x line, and its Pass demo SDK dependency declares 24.x only. npm may report `EBADENGINE` for that SDK on 26, and strict engine checks can prevent installation.
+
+当前源码的私人库和两个插件 CLI 也支持 Node 26.11.1 起的 26.x。下方 npm 1.2.1 安装步骤及完整 DSH 验收仍使用 24.24.0 起的 24.x。DSH 宿主在 26.x 上至少要求 26.13.1，演示 SDK 仅声明支持 24.x，严格检查引擎版本时安装可能失败。升级源码后先停止旧服务，重新运行 `setup`，再运行 `serve`，以启用新的服务锁检查。
+
 ## Install and run · 安装与启动
 
 Use a fresh shell. The first command prints the temporary directory to reuse in each pane. Review the installed `src/private/PassAgent.swift` or DSH `private/PassAgent.swift` before running setup. Only setup invokes the local compiler.

@@ -86,7 +86,7 @@ export function decode(bytes, password) {
 }
 
 export { macPreview, localAPFS } from './platform.mjs';
-import { macPreview, localAPFS, qualified, darwinLock } from './platform.mjs';
+import { macPreview, localAPFS, qualified, qualifiedRead, unchanged, darwinLock } from './platform.mjs';
 export function privateDir() {
   const home = homedir();
   check(home.startsWith('/') && realpathSync(home) === home);
@@ -99,11 +99,15 @@ export function privateDir() {
   if (macPreview) check(localAPFS(dir));
   return dir;
 }
-function fileInfo(fd) {
+function checkFile(fd) {
   const s = fstatSync(fd);
   check(s.isFile() && s.uid === process.getuid() && s.nlink === 1 &&
-    (s.mode & 0o7777) === 0o600 && s.size <= MAX && (!macPreview || qualified(fd)),
+    (s.mode & 0o7777) === 0o600 && s.size <= MAX,
     msg('请检查文件是否为当前用户持有的独立普通文件，权限须为 0600，大小不能超过 2 MiB。', 'Use a regular file owned by this user, mode 0600, one link, within the size limit.'));
+}
+function fileInfo(fd) {
+  checkFile(fd);
+  if (macPreview) check(qualified(fd));
 }
 export function readBytes(file = join(privateDir(), 'vault')) {
   const fd = openSync(file, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
@@ -111,6 +115,97 @@ export function readBytes(file = join(privateDir(), 'vault')) {
     fileInfo(fd);
     return readFileSync(fd);
   } finally { closeSync(fd); }
+}
+
+const staging = /^\.pass-write-[a-f0-9]{32}\.tmp$/;
+// Linux 1.1 allowed backups named .pass-write-<hex>.tmp in the vault
+// directory. Never infer ownership of those files from the basename alone.
+function stagingDir(dir, create) {
+  if (macPreview) return dir;
+  const path = join(dir, '.pass-staging');
+  if (create) mkdirSync(path, { recursive: true, mode: 0o700 });
+  const st = lstatSync(path, { throwIfNoEntry: false });
+  if (!st && !create) return;
+  check(st?.isDirectory() && st.uid === process.getuid() && (st.mode & 0o7777) === 0o700 &&
+    st.dev === lstatSync(dir).dev);
+  return path;
+}
+function reclaimStaging(root, name, flags) {
+  if (name !== 'lock' || flags.includes('-s')) return;
+  const dir = stagingDir(root, false);
+  if (!dir) return;
+  for (const file of readdirSync(dir)) {
+    if (!staging.test(file)) continue;
+    const path = join(dir, file);
+    const fd = openSync(path, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
+    try {
+      const opened = fstatSync(fd, { bigint: true });
+      fileInfo(fd);
+      const current = lstatSync(path, { bigint: true });
+      check(current.dev === opened.dev && current.ino === opened.ino && current.ctimeNs === opened.ctimeNs);
+      unlinkSync(path);
+    } finally { closeSync(fd); }
+  }
+}
+
+function verifyLock(path, mode) {
+  const exclusive = 0x20;
+  try { closeSync(openSync(path, mode | exclusive, 0o600)); }
+  catch (err) { if (err.code === 'EAGAIN') return; throw err; }
+  check(false);
+}
+
+// A grant requires an existing vault. Pin all five objects through delivery,
+// without creating paths or caching metadata across calls.
+export function nativeRead(requestGrant, statusOnly) {
+  check(macPreview);
+  const home = homedir(), dir = join(home, '.fundlix-private');
+  check(home.startsWith('/') && realpathSync(home) === home && realpathSync(dir) === dir);
+  const held = [];
+  const mode = C.O_RDONLY | C.O_NONBLOCK | C.O_NOFOLLOW;
+  function hold(path, open) {
+    const fd = open();
+    const entry = { path, fd };
+    held.push(entry);
+    entry.st = fstatSync(fd, { bigint: true });
+    return entry;
+  }
+  const stable = () => held.every(entry => {
+    const { path, fd, st } = entry;
+    const current = fstatSync(fd, { bigint: true });
+    if (!unchanged(st, current)) {
+      // Unrelated directory entries may change during IPC. Recheck ACLs
+      // on that same directory descriptor before accepting the new ctime.
+      if (!st.isDirectory() || st.dev !== current.dev || st.ino !== current.ino ||
+          st.mode !== current.mode || st.uid !== current.uid || !qualified(fd, path === home)) return false;
+      entry.st = current;
+    }
+    return unchanged(current, lstatSync(path, { bigint: true }));
+  });
+  try {
+    const directory = path => hold(path, () => openSync(path, mode | C.O_DIRECTORY));
+    const root = directory(home), folder = directory(dir);
+    const uid = BigInt(process.getuid());
+    check(root.st.uid === uid && !(root.st.mode & 0o022n));
+    check(folder.st.uid === uid && (folder.st.mode & 0o7777n) === 0o700n);
+    const path = join(dir, 'lock');
+    const lock = hold(path, () => darwinLock(path, mode, ['-s','-n']));
+    checkFile(lock.fd);
+    verifyLock(path, mode);
+    const file = path => hold(path, () => openSync(path, mode));
+    const vault = file(join(dir, 'vault')), agent = file(join(dir, 'PassAgent'));
+    checkFile(vault.fd);
+    check(qualifiedRead(root.fd, folder.fd, lock.fd, vault.fd, agent.fd) && stable());
+    const data = requestGrant(dir, agent.path, agent.st);
+    check(stable());
+    const bytes = readFileSync(vault.fd);
+    check(digest(bytes) === data.snapshot);
+    const value = statusOnly ? data.until : openSelected(data, bytes);
+    check(stable() && data.until > Date.now());
+    return value;
+  } finally {
+    for (const { fd } of held.reverse()) closeSync(fd);
+  }
 }
 
 // Single writer, full re-seal and atomic replacement. Only ciphertext reaches disk.
@@ -122,12 +217,8 @@ function withLock(fn, name, flags) {
     let fd;
     try {
       fd = darwinLock(path, mode, flags);
-      const exclusive = 0x20;
       fileInfo(fd);
-      let blocked = false;
-      try { closeSync(openSync(path, mode | exclusive, 0o600)); }
-      catch (err) { if (err.code !== 'EAGAIN') throw err; blocked = true; }
-      check(blocked);
+      verifyLock(path, mode);
       if (!flags.includes('-s')) syncDir(dir);
     } catch (err) {
       if (fd !== undefined) closeSync(fd);
@@ -135,16 +226,7 @@ function withLock(fn, name, flags) {
       throw err;
     }
     try {
-      // Reclaim only our own staging names, with the writer lock held.
-      if (name === 'lock' && !flags.includes('-s')) {
-        for (const file of readdirSync(dir)) {
-          if (/^\.pass-write-[a-f0-9]{32}\.tmp$/.test(file)) {
-            const path = join(dir, file);
-            readBytes(path);
-            unlinkSync(path);
-          }
-        }
-      }
+      reclaimStaging(dir, name, flags);
       return fn();
     } finally { closeSync(fd); }
   }
@@ -154,6 +236,7 @@ function withLock(fn, name, flags) {
     const result = spawnSync('/usr/bin/flock', [...flags, '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] });
     check(result.status !== 1, msg('操作正在进行中。请先完成另一个终端的操作，再重试。', 'Vault busy. Finish the other operation and retry.'));
     check(result.status === 0, msg('无法锁定文件。请运行 fundlix-pass-memory doctor 并检查文件系统。', 'Cannot lock file. Check the filesystem and run fundlix-pass-memory doctor.'));
+    reclaimStaging(dir, name, flags);
     return fn();
   } finally { closeSync(fd); }
 }
@@ -191,11 +274,13 @@ export function commit(bytes, create) {
   const dir = privateDir(), target = join(dir, 'vault');
   if (create) ensureNewVault();
   else readBytes(target);
-  const temp = join(dir, '.pass-write-' + token() + '.tmp');
+  const stage = stagingDir(dir, true);
+  const temp = join(stage, '.pass-write-' + token() + '.tmp');
   try {
     writeNew(temp, bytes);
     renameSync(temp, target);
     syncDir(dir);
+    if (stage !== dir) syncDir(stage);
     check(readBytes().equals(bytes));
   } finally {
     if (lstatSync(temp, { throwIfNoEntry: false })) unlinkSync(temp);
@@ -205,9 +290,13 @@ export function writeNew(path, bytes) {
   const fd = openSync(path, 'wx', 0o600);
   try { fileInfo(fd); writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
 }
-export function selected({ id, key, snapshot }) {
+export function selected(data) {
   const bytes = readBytes();
-  check(idOK(id) && digest(bytes) === snapshot);
+  check(digest(bytes) === data.snapshot);
+  return openSelected(data, bytes);
+}
+function openSelected({ id, key }, bytes) {
+  check(idOK(id));
   const secret = Buffer.from(key, 'base64');
   try { return validateText(open(secret, JSON.parse(bytes).items[id], id)); }
   finally { secret.fill(0); }
