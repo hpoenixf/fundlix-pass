@@ -6,6 +6,12 @@ on:
       - 'src/private/**'
       - 'native/**'
       - 'integrations/vault-*'
+      - 'integrations/build-hosts.mjs'
+      - 'integrations/host-release.mjs'
+      - 'integrations/dsh/package-files.mjs'
+      - 'integrations/dsh/pack.mjs'
+      - 'integrations/dsh/package.json'
+      - 'integrations/dsh/cli.test.mjs'
       - 'integrations/dsh/input-test.py'
       - 'integrations/dsh/durability.test.mjs'
       - '.github/workflows/vault-portability.yml'
@@ -38,7 +44,7 @@ jobs:
           node integrations/vault-locks.mjs
           cd integrations/dsh
           python3 input-test.py
-          node --test durability.test.mjs
+          node --test durability.test.mjs cli.test.mjs
       - name: Swift agent and desktop authorization
         if: runner.os == 'macOS'
         env:

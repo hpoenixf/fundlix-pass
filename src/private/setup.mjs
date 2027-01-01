@@ -3,14 +3,18 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { chmodSync, closeSync, constants as C, copyFileSync, fstatSync, lstatSync,
   mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { msg } from './locale.mjs';
 import { check, privateDir, macPreview, Guidance } from './vault.mjs';
-import { darwinLock, qualified } from './platform.mjs';
+import { darwinLock, qualified, localAPFS } from './platform.mjs';
 import { verifyAgent } from './grants.mjs';
 
 const source = fileURLToPath(new URL('./PassAgent.swift', import.meta.url));
+export const hasSource = () => lstatSync(source, { throwIfNoEntry: false })?.isFile() === true;
+export const pluginHint = () => msg('请安装 @fundlix/pass-plugins 或 @fundlix/dsh-pass 并使用其命令行工具。',
+  'Install @fundlix/pass-plugins or @fundlix/dsh-pass and use its CLI.');
 const env = { PATH: '/usr/bin:/bin', LC_ALL: 'C' };
 export const toolsHint = () => msg('请安装 Apple 命令行工具并检查 Swift、Python 3、lipo 和 codesign。运行 xcode-select --install。',
   'Install Apple Command Line Tools with xcode-select --install. Check Swift, Python 3, lipo and codesign.');
@@ -29,9 +33,10 @@ function inspect(path) {
 }
 export function setup() {
   check(macPreview, msg('需要 Apple Silicon Mac 和 Node.js 24.24+ (<25)。', 'Requires Apple Silicon and Node.js 24.24+ (<25).'));
-  check(lstatSync(source, { throwIfNoEntry: false })?.isFile(),
-    msg('请从已安装的插件包运行 setup。', 'Run setup from the installed plugin package.'));
+  check(hasSource(), pluginHint());
   check(toolchain(), toolsHint());
+  check(localAPFS(homedir(), true), msg('请检查主目录是否属于当前用户、位于本地 APFS 且权限与 ACL 合规。',
+    'Check home directory ownership, local APFS, permissions and ACLs.'));
   const dir = privateDir();
   let lock, stage;
   try {

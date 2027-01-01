@@ -1,3 +1,4 @@
+import { macPreview } from '../../src/private/platform.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -28,7 +29,19 @@ test('help, version and doctor need neither a TTY nor an existing home profile',
   const doctor = cli(t, 'doctor');
   assert.match(doctor.stdout, /Node.js 24\.24/);
   assert.match(doctor.stdout, /Pass.*optional/);
-  if (process.platform !== 'linux') {
+  if (macPreview) {
+    assert.equal(doctor.status, 1);
+    assert.match(doctor.stdout, /Local APFS[\s\S]*TTY unavailable[\s\S]*Swift toolchain/);
+    assert.match(doctor.stdout, /@fundlix\/pass-plugins/);
+    assert.doesNotMatch(doctor.stdout, / setup →/);
+    const disabled = spawnSync(process.execPath, [join(import.meta.dirname, 'memory-cli.mjs'), 'doctor'],
+      { env: { FUNDLIX_PASS_MACOS_PREVIEW: '0' }, encoding: 'utf8' });
+    assert.equal(disabled.status, 1);
+    assert.match(disabled.stdout, /optional.*disabled/);
+  } else if (process.platform === 'darwin') {
+    assert.equal(doctor.status, 1);
+    assert.match(doctor.stdout, /Apple Silicon/);
+  } else if (process.platform !== 'linux') {
     assert.equal(doctor.status, 1);
     assert.match(doctor.stdout, /仅支持 Linux/);
   }
@@ -50,6 +63,6 @@ test('explicit language overrides inherited locale', () => {
     const result = spawnSync(process.execPath, [join(import.meta.dirname, 'memory-cli.mjs'), '--help'],
       { env: { LANG: 'en_US.UTF-8', FUNDLIX_PASS_LANG: lang }, encoding: 'utf8' });
     assert.equal(result.status, 0);
-    assert.match(result.stdout, expected);
+    assert.match(result.stdout, macPreview ? (lang === 'en' ? /macOS vault preview/ : /macOS 本机库预览/) : expected);
   }
 });

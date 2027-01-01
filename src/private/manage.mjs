@@ -1,4 +1,4 @@
-import { setup, toolchain, toolsHint } from './setup.mjs';
+import { setup, toolchain, toolsHint, hasSource, pluginHint } from './setup.mjs';
 import { contextText, codexLimit } from './delivery.mjs';
 import { msg as translate } from './locale.mjs';
 import { spawnSync } from 'node:child_process';
@@ -46,7 +46,7 @@ export function run(command, version) {
     msg('首次使用   doctor → init → add → list → backup FILE → verify-backup FILE', 'Start   doctor → init → add → list → backup FILE → verify-backup FILE'),
     msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
     msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
-    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.'), msg('编译和启动   setup → serve（前台，Ctrl+C 停止）', 'Build and start   setup → serve (foreground, Ctrl+C to stop)')] : []),
+    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.'), hasSource() ? msg('编译和启动   setup → serve（前台，Ctrl+C 停止）', 'Build and start   setup → serve (foreground, Ctrl+C to stop)') : pluginHint()] : []),
     msg('会话分享   share [ID] CODE | revoke CODE | lock（当前授权服务或内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current agent or kernel session)'),
     msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID'),
     msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
@@ -102,6 +102,7 @@ export function run(command, version) {
     const linux = process.platform === 'linux';
     const [major, minor] = process.versions.node.split('.').map(Number);
     if (process.platform === 'darwin' && !macPreview) {
+      console.log('Pass sharing (optional) disabled');
       console.log(msg('需要 Apple Silicon、本机 APFS、Node.js 24.24+ (<25) 和已启用的源码预览。',
         'Requires Apple Silicon, local APFS, Node.js 24.24+ (<25) and an enabled source preview.'));
       process.exitCode = 1;
@@ -115,7 +116,7 @@ export function run(command, version) {
       console.log('TTY', tty ? 'OK' : 'unavailable · ' + terminal);
       console.log('Swift toolchain', toolchain() ? 'OK' : 'unavailable · ' + toolsHint());
       console.log('Pass sharing (optional)', sharingAvailable() ? 'OK' : 'disabled · ' + ringHelp);
-      console.log(command + ' setup → ' + command + ' serve · Ctrl+C');
+      console.log(hasSource() ? command + ' setup → ' + command + ' serve · Ctrl+C' : pluginHint());
       console.log('FUNDLIX_PASS_PRIVATE=1 · DSH /pass request · Codex pass request · OpenCode pass_request');
       console.log('Codex / OpenCode · FUNDLIX_PASS_NODE=' + process.execPath);
       if (!local || !tty) process.exitCode = 1;

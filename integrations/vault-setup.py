@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as temp:
     vault = home/'.fundlix-private'
     helper = vault/'PassAgent'
     first = home/'a/node_modules/.bin/fundlix-dsh-memory'
-    second = home/'b/node_modules/.bin/fundlix-pass-memory'
+    second = home/'a/node_modules/.bin/fundlix-pass-memory'
     def run(*args, ok=True):
         result = subprocess.run(args, cwd=home, env=env, capture_output=True, text=True, timeout=210)
         assert (result.returncode == 0) == ok, (args[1], result.returncode)
@@ -55,12 +55,14 @@ with tempfile.TemporaryDirectory() as temp:
     assert not (vault/'vault').exists()
     tty(first, 'init', [phrase,phrase])
     rid = re.search('[a-f0-9]{32}',tty(first,'add',[phrase,'paper kites']))[0]
-    run('npm','install','--ignore-scripts','--prefix','b',hosts)
+    backup = 'fixture-backup-only'
+    tty(first,'backup archive',[phrase,backup,backup])
+    run('npm','install','--ignore-scripts','--prefix','a',hosts)
     assert 'paper kites' in tty(second,'show '+rid,[phrase])
     tty(second,'replace '+rid,[phrase,'blue kites'])
     original = (vault/'vault').read_bytes()
     serve(first,second)
-    source = home/'b/node_modules/@fundlix/pass-plugins/src/private/PassAgent.swift'
+    source = home/'a/node_modules/@fundlix/pass-plugins/src/private/PassAgent.swift'
     swift = source.read_bytes()
     assert swift == (home/'a/node_modules/@fundlix/dsh-pass/private/PassAgent.swift').read_bytes()
     source.write_bytes(b'not valid swift')
@@ -78,6 +80,8 @@ with tempfile.TemporaryDirectory() as temp:
     assert setup(second) == sha
     previous = vault/('PassAgent.previous-' + legacy)
     assert hashlib.sha256(previous.read_bytes()).hexdigest() == legacy
+    stale = subprocess.run([previous,'serve'],cwd=vault,env=env,capture_output=True,timeout=10)
+    assert stale.returncode == 1 and b'ready' not in stale.stdout
     previous.replace(helper)
     serve(first,second)
     assert setup(first) == sha
@@ -86,8 +90,12 @@ with tempfile.TemporaryDirectory() as temp:
     serve(second,first)
     run('npm','uninstall','--ignore-scripts','--prefix','a','@fundlix/dsh-pass')
     assert not first.exists() and 'blue kites' in tty(second,'show '+rid,[phrase])
+    serve(second,second)
+    assert 'Record count 1' in tty(second,'verify-backup archive',[backup])
     run('npm','install','--ignore-scripts','--prefix','a',dsh)
-    run('npm','uninstall','--ignore-scripts','--prefix','b','@fundlix/pass-plugins')
+    run('npm','uninstall','--ignore-scripts','--prefix','a','@fundlix/pass-plugins')
     assert not second.exists() and 'blue kites' in tty(first,'show '+rid,[phrase])
+    serve(first,first)
+    assert 'Record count 1' in tty(first,'verify-backup archive',[backup])
     assert (vault/'vault').read_bytes() == original and not list(vault.glob('.pass-build-*'))
     print('DSH-only setup, shared CLI, failed build, upgrade, rollback, repeat setup, restart, both uninstalls OK')

@@ -14,7 +14,7 @@ work="$(mktemp -d)" && work="$(cd "$work" && pwd -P)" && echo "$work"
 mkdir -m 700 "$work/home" "$work/codex" "$work/dsh-profile"
 cat > "$work/session.sh" <<'SHELL'
 export HOME="$work/home" CODEX_HOME="$work/codex" DSH_HOME="$work/dsh-profile"
-export PATH="$work/client/node_modules/.bin:$PATH"
+export PATH="$work/client/node_modules/.bin:$work/deps/node_modules/.bin:$work/deps/node_modules/opencode-darwin-arm64/bin:$PATH"
 export FUNDLIX_PASS_PRIVATE=1 FUNDLIX_PASS_NODE="$(node -p 'process.execPath')"
 export PASS_PLUGINS="$work/client/node_modules/@fundlix/pass-plugins"
 cd "$work"
@@ -24,7 +24,11 @@ npm install --prefix "$work/client" --ignore-scripts --save-exact @fundlix/pass-
 npm pack @fundlix/dsh-pass@1.2.0 --ignore-scripts
 fundlix-pass-memory setup
 fundlix-pass-memory doctor
-fundlix-pass-memory init  # new vault only
+```
+
+For a new vault only, run `fundlix-pass-memory init`. Enter each command separately. 已有库跳过初始化。以下命令逐条输入。
+
+```bash
 fundlix-pass-memory add
 fundlix-pass-memory serve
 ```
@@ -44,7 +48,22 @@ In each additional shell set `work` to the printed absolute path, then run `sour
 
 ## Connect a host · 连接宿主
 
-- **DSH** · Set `DSH_HOME="$work/dsh-profile"` and export it. Run `dsh plugin --profile web add "$work/fundlix-dsh-pass-1.2.0.tgz"`, then `dsh web --host 127.0.0.1`. Use `/pass request`, approve in your terminal, then `/pass select`, `/pass status`, `/pass clear`.
+Use the temporary profile above. For local archives use `npm install --prefix "$work/client" --ignore-scripts "$work"/fundlix-*.tgz` with just the two reviewed files instead of the registry install and pack steps. Keep the DSH archive at the path below.
+
+In another pane, load the same session script. Install the pinned hosts you need. Use an existing trusted Codex CLI. Confirm its version before reviewing the local marketplace hook. For DSH, point the documents directory at the disposable home.
+
+```bash
+npm install --prefix "$work/deps" --ignore-scripts --no-audit --no-fund @deepseek-ai/dsh@0.4.0-rc.2 pnpm@11.25.0 opencode-darwin-arm64@1.19.6
+dsh --version
+opencode --version
+codex --version
+mkdir -p "$HOME/Documents"
+node -p 'JSON.stringify([{id:"workspace-controller",config:{documentsDirectory:process.env.HOME+"/Documents"}}])' > "$work/desktop.yml"
+```
+
+若 OpenCode 未显示 1.19.6，先检查 PATH，不要使用未验收的版本。只有当前临时工作区和已核实的 Pass Hook 才能接受信任。
+
+- **DSH** · Set `DSH_HOME="$work/dsh-profile"` and export it. Run `dsh plugin --profile web add "$work/fundlix-dsh-pass-1.2.0.tgz"`, then `dsh web --patch "$work/desktop.yml" --host 127.0.0.1`. Use `/pass request`, approve in your terminal, then `/pass select`, `/pass status`, `/pass clear`.
 - **Codex** · Use the [local marketplace steps](private-hosts.md#codex-cli) with the installed PASS_PLUGINS directory. Keep the process running. Use `pass request`, `pass status CODE`, `pass read CODE` and `pass clear CODE`. If you see no receipt, run `fundlix-pass-memory pending-codex THREAD_ID`. Keep delegation disabled. The hook rejects explicit child markers but cannot distinguish a child presented only with the parent ID. The terminal checks the 1500-byte UTF-8 limit including JSON framing before approval. Choose a shorter record with the same pending code. A grant from an older CLI that exceeds the limit is consumed without delivery.
 - **OpenCode** · Follow the [1.19.6 loading instructions](private-hosts.md#opencode-1196) in a disposable profile. Use `pass_request`, `pass_status`, `pass_read`, `pass_clear`. Check the permission prompt. After cancelling or expiry, clear the session entry and request again.
 
@@ -58,11 +77,11 @@ The local socket is inside the 0700 vault directory. Both peers check UID, audit
 
 ## Upgrade, rollback and removal · 升级、回退与卸载
 
-Back up to a new file with an independent passphrase. Run `verify-backup FILE`, then `lock`, stop the service and quit the hosts. Preserve the prior binaries and encrypted vault. Install a reviewed build in a new directory and repeat the hook review. For an existing vault skip `init`. After stopping serve, run setup from the new package. A changed helper is preserved as `PassAgent.previous-<SHA256>` before atomic replacement. Failed builds leave the existing helper in place. To undo, stop the service and reinstall the previous reviewed source packages and rerun setup. On Linux, restore the previous DSH 1.1.0 or coding plugins 1.0.0 installation for rollback. The v1 vault format is unchanged. On Mac revert to the previous tested local build or disable sharing. The public Linux packages cannot provide macOS sharing.
+Back up to a new file with an independent passphrase. Run `verify-backup FILE`, then `lock`, stop the service and quit the hosts. Preserve the prior binaries and encrypted vault. Install a reviewed build in a new directory and repeat the hook review. For an existing vault skip `init`. After stopping serve, run setup from the new package. A changed helper is preserved as `PassAgent.previous-<SHA256>` before atomic replacement. Failed builds leave the existing helper in place. To undo, stop the service and reinstall the previous reviewed source packages and rerun setup. On Linux, restore the previous DSH 1.1.0 or coding plugins 1.0.0 installation for rollback. The v1 vault format is unchanged. On Mac revert to the previous tested local build or disable sharing. Versions before 1.2.0 cannot provide macOS sharing. Keep the same `$work/home` when changing the client directory. Never delete the whole test directory while you still need the vault or backup. Keep the shared helper if either plugin remains.
 
 In the same temporary environment, remove DSH with `dsh plugin --profile web remove @fundlix/dsh-pass`. Remove Codex with `codex plugin remove pass@fundlix` and `codex plugin marketplace remove fundlix`. Restart OpenCode without the temporary plugin configuration. Uninstall the npm packages from the test prefix. Remove only the helper and temporary build files after checking backups.
 
-先备份并校验，再锁定授权并退出服务。更新后运行 setup，再运行 serve。回退时从保留的旧版源码包重新运行 setup。最后一个宿主卸载后，停止服务并仅移除已核对的 PassAgent 和 PassAgent.previous-摘要 文件。DSH 用 `dsh plugin --profile web remove @fundlix/dsh-pass`，Codex 用 `codex plugin remove pass@fundlix`，仅在该市场由此次安装创建时再用 `codex plugin marketplace remove fundlix`。OpenCode 移除临时插件配置后重启。卸载客户端可执行 `npm uninstall --prefix "$work/client" @fundlix/pass-plugins @fundlix/dsh-pass`。仅删除本次安装的独立 PassAgent 和临时构建目录，保留加密库及备份。不要删除整个私人目录。
+更换安装目录时沿用同一个 `$work/home`，保留原库和备份。先备份并校验，再锁定授权并退出服务。更新后运行 setup，再运行 serve。回退时从保留的旧版源码包重新运行 setup。最后一个宿主卸载后，停止服务并仅移除已核对的 PassAgent 和 PassAgent.previous-摘要 文件。DSH 用 `dsh plugin --profile web remove @fundlix/dsh-pass`，Codex 用 `codex plugin remove pass@fundlix`，仅在该市场由此次安装创建时再用 `codex plugin marketplace remove fundlix`。OpenCode 移除临时插件配置后重启。卸载客户端可执行 `npm uninstall --prefix "$work/client" @fundlix/pass-plugins @fundlix/dsh-pass`。仅删除本次安装的独立 PassAgent 和临时构建目录，保留加密库及备份。不要删除整个私人目录。
 
 ## Reproduce from a reviewed checkout
 
