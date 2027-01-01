@@ -8,7 +8,7 @@ const npm = process.argv[3] === '--npm';
 if (!process.argv[2] || process.argv.length !== (npm ? 4 : 3)) {
   throw Error('Usage: node integrations/host-release.mjs NEW_DIRECTORY [--npm]');
 }
-const version = '1.0.0';
+const { version } = JSON.parse(readFileSync(new URL('./dsh/package.json', import.meta.url)));
 const here = import.meta.dirname;
 const out = resolve(process.argv[2]);
 execFileSync(process.execPath, [join(here, 'build-hosts.mjs'), out]);
@@ -20,7 +20,7 @@ for (const path of ['codex/package.json', 'codex/.codex-plugin/plugin.json', 'op
 }
 write('package.json', {
   name: '@fundlix/pass-plugins', version, type: 'module', license: pkg.license,
-  description: 'Linux single-record memory for Codex CLI and OpenCode',
+  description: 'Terminal-approved single-record memory for Codex CLI and OpenCode',
   repository: pkg.repository, engines: pkg.engines, ...(!npm && { private: true }),
   bin: { 'fundlix-pass-memory': './src/private/cli.mjs' },
   files: ['.agents', 'codex', 'opencode', 'src/private'],

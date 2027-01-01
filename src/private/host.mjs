@@ -1,11 +1,11 @@
-import { channel, preflight } from './grants.mjs';
+import { channel, preflight, sharingAvailable } from './grants.mjs';
 import { check } from './vault.mjs';
 import { msg } from './locale.mjs';
 
 // A code locates a request. It never supplies the authority or the session.
-export function dispatch(host, session, action, code) {
-  check(process.platform === 'linux' && ['codex', 'opencode'].includes(host));
-  const access = channel(host, session);
+export function dispatch(host, session, action, code, owner) {
+  check(sharingAvailable() && ['codex', 'opencode'].includes(host));
+  const access = channel(host, session, owner);
   if (action === 'request') {
     check(code === undefined);
     const id = access.request();

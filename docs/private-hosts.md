@@ -1,5 +1,11 @@
 # Pass private memory for local coding agents
 
+For the unpublished Apple Silicon 1.2.0 candidate, see the [desktop guide](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md).
+Use a persistent Codex process on macOS. Closing it retires the request, including before a later CLI resume.
+The tested OpenCode version is 1.19.6. OpenCode 2.0.6 requires a different plugin interface.
+
+## Published Linux adapters
+
 Codex CLI 0.180.0 and OpenCode 1.19.6 · Linux x64 · plugins 1.0.0.
 Both adapters and the terminal CLI ship together via npm. The npm SDK remains
 a separate preview. This release supports short, low-sensitivity preferences only.
@@ -71,7 +77,7 @@ No network MCP server is started. Existing synthetic MCP tools stay separate.
 In a clean profile launch with the built file as the local plugin.
 
 ```bash
-OPENCODE_CONFIG_CONTENT="$(node -p 'JSON.stringify({plugin:[require("node:url").pathToFileURL(process.env.PASS_PLUGINS+"/opencode/index.mjs").href]})')" opencode
+OPENCODE_CONFIG_CONTENT="$(node -p 'JSON.stringify({permission:{pass_read:"ask"},plugin:[require("node:url").pathToFileURL(process.env.PASS_PLUGINS+"/opencode/index.mjs").href]})')" opencode
 ```
 
 Use a top-level session. The plugin checks its ID and rejects child sessions
@@ -109,7 +115,7 @@ In the source checkout run `bash integrations/live-hosts.sh` on a disposable Lin
 Node 24.24, keyutils, python3-pexpect, systemd password tools and npm.
 It installs pinned CLI versions into a temporary directory and starts a
 fresh kernel session for each. Only the synthetic fixture and a loopback
-provider are used. OpenCode allows the test tools in this temporary profile.
+provider are used. OpenCode requests permission for reads in this temporary profile. The test denies one and permits one.
 Codex uses its one-invocation hook automation option on the freshly built
 plugin in an empty home. This does not exercise interactive hook review or
 persist trust. Never run this harness on an unreviewed checkout. Host-side

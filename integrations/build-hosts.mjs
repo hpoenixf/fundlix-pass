@@ -34,7 +34,7 @@ for (const host of ['codex', 'opencode']) {
 write('.agents/plugins/marketplace.json', { name: 'fundlix', plugins: [{
   name: 'pass', source: { source: 'local', path: './codex' }, policy: { installation: 'AVAILABLE', authentication: 'ON_INSTALL' }, category: 'Productivity'
 }] });
-write('codex/.codex-plugin/plugin.json', { name: 'pass', version, description: 'Explicit, terminal-approved Linux memory', hooks: './hooks/hooks.json' });
+write('codex/.codex-plugin/plugin.json', { name: 'pass', version, description: 'Explicit, terminal-approved memory', hooks: './hooks/hooks.json' });
 write('codex/hooks/hooks.json', { hooks: { UserPromptSubmit: [{ hooks: [{
   type: 'command', command: 'if [ "$FUNDLIX_PASS_PRIVATE" = 1 ]; then exec "$FUNDLIX_PASS_NODE" "$PLUGIN_ROOT/hook.mjs"; fi', timeout: 15
 }] }] } });

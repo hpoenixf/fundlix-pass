@@ -73,6 +73,15 @@ test('backup publication interruption, independent recovery and no overwrite', t
   assert.ok(readFileSync(file).equals(newBytes));
 });
 
+test('a backup with a token-shaped filename survives the next write', t => {
+  tempHome(t);
+  const file = join(privateDir(), token() + '.tmp');
+  backupNew(file, oldBytes);
+  transaction(() => commit(newBytes, true));
+  assert.deepEqual(readBytes(file), oldBytes);
+  assert.throws(() => backupNew(join(privateDir(), '.pass-write-' + token() + '.tmp'), oldBytes));
+});
+
 test('maximum count and UTF-8 byte boundary round-trip, rejection leaves old vault intact', t => {
   tempHome(t);
   const full = new Map(Array.from({ length: 128 }, () => [token(), '🪁'.repeat(2048)]));

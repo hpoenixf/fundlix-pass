@@ -4,6 +4,8 @@
 
 新版本源码打包请在 integrations/dsh 运行 `node pack.mjs "$PWD"`，将 Pass 共享模块一并打入。仅在本机支持硬链接和权限的 POSIX 分区创建备份，再复制密文到外部介质。恢复前复制回本机并设为 0600。
 
+1.2.0 为未发布候选。Apple Silicon 请看[隔离桌面测试指南](https://github.com/hpoenixf/fundlix-pass/blob/main/docs/mac-desktop.md)。下文适用于已发布的 Linux 版本。
+
 ## 私人记忆 · Linux 本地版 1.1.0
 
 在本机记下“代码示例优先用 TypeScript”，下次使用 DeepSeek Harness（DSH）时，可以只把这一条交给当前会话。**只用终端管理加密库时无需 DSH、模型账号或 API Key。** 分享默认关闭，原文须经终端确认。
