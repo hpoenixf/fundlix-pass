@@ -2,7 +2,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { lstatSync } from 'node:fs';
+import { lstatSync, openSync, closeSync, constants as C, fstatSync, realpathSync } from 'node:fs';
+import { qualified } from './platform.mjs';
 import { selected, check, token, grantTransaction, readTransaction, readBytes, privateDir, macPreview, localAPFS } from './vault.mjs';
 
 // The reviewed native executable is installed separately in the owner's
@@ -11,10 +12,21 @@ function nativeEndpoint() {
   check(macPreview);
   const cwd = join(homedir(), '.fundlix-private');
   const bin = join(cwd, 'PassAgent');
-  const dir = lstatSync(cwd), st = lstatSync(bin);
+  check(realpathSync(cwd) === cwd);
+  const dir = lstatSync(cwd), st = lstatSync(bin, { bigint: true });
   check(dir.isDirectory() && (dir.mode & 0o7777) === 0o700 && dir.uid === process.getuid() &&
-    st.isFile() && st.uid === process.getuid() && st.nlink === 1 && (st.mode & 0o7777) === 0o700);
-  check(localAPFS(cwd));
+    st.isFile() && st.uid === BigInt(process.getuid()) && st.nlink === 1n && (st.mode & 0o7777n) === 0o700n);
+  check(localAPFS(cwd) && localAPFS(homedir(), true));
+  const fd = openSync(bin, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
+  try {
+    const opened = fstatSync(fd, { bigint: true });
+    check(st.dev === opened.dev && st.ino === opened.ino && qualified(fd));
+    check(spawnSync('/usr/bin/codesign', ['--verify', '--strict', bin], {
+      timeout: 1200, stdio: 'ignore', env: { LC_ALL: 'C' }
+    }).status === 0);
+    const current = lstatSync(bin, { bigint: true });
+    check(current.dev === st.dev && current.ino === st.ino && current.ctimeNs === st.ctimeNs);
+  } finally { closeSync(fd); }
   return { bin, cwd, env: { LC_ALL: 'C' } };
 }
 export function serve() {

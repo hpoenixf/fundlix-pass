@@ -14,7 +14,7 @@ export function handle(event, run = dispatch) {
   if (typeof event.turn_id !== 'string' || !event.turn_id || typeof event.session_id !== 'string' || !event.session_id || event.agent_id != null || event.agent_type != null ||
       (action === 'request') !== !code) return denied;
   try {
-    const { text } = run('codex', event.session_id, action, code);
+    const { text } = run('codex', event.session_id, action, code, process.platform === 'darwin' ? process.ppid : undefined);
     if (action !== 'read') return receipt(text);
     // Avoid Codex spilling long hook output to a temporary file.
     if (Buffer.byteLength(text) > 1500) return receipt('Pass record too long for this hook. Approval consumed.');

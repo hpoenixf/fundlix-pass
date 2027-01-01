@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync }
 import { constants as C, closeSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
   openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 // Only fixed operator guidance is safe to print. Never surface OS or crypto error text.
@@ -128,7 +128,7 @@ function withLock(fn, name, flags) {
       try { closeSync(openSync(path, mode | exclusive, 0o600)); }
       catch (err) { if (err.code !== 'EAGAIN') throw err; blocked = true; }
       check(blocked);
-      syncDir(dir);
+      if (!flags.includes('-s')) syncDir(dir);
     } catch (err) {
       if (fd !== undefined) closeSync(fd);
       if (err.code === 'EAGAIN') throw new Guidance(msg('操作正在进行中。私人库正忙。', 'Vault busy.'));
@@ -138,7 +138,7 @@ function withLock(fn, name, flags) {
       // Reclaim only our own staging names, with the writer lock held.
       if (name === 'lock' && !flags.includes('-s')) {
         for (const file of readdirSync(dir)) {
-          if (/^[a-f0-9]{32}\.tmp$/.test(file)) {
+          if (/^\.pass-write-[a-f0-9]{32}\.tmp$/.test(file)) {
             const path = join(dir, file);
             readBytes(path);
             unlinkSync(path);
@@ -168,6 +168,7 @@ function syncDir(dir) {
   try { if (macPreview) check(qualified(fd)); fsyncSync(fd); } finally { closeSync(fd); }
 }
 export function backupNew(path, bytes) {
+  check(!/^\.pass-write-[a-f0-9]{32}\.tmp$/i.test(basename(path)));
   const dir = dirname(path);
   if (macPreview) check(localAPFS(dir));
   const temp = join(dir, '.fundlix-' + token() + '.tmp');
@@ -190,7 +191,7 @@ export function commit(bytes, create) {
   const dir = privateDir(), target = join(dir, 'vault');
   if (create) ensureNewVault();
   else readBytes(target);
-  const temp = join(dir, token() + '.tmp');
+  const temp = join(dir, '.pass-write-' + token() + '.tmp');
   try {
     writeNew(temp, bytes);
     renameSync(temp, target);

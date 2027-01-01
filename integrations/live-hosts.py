@@ -10,6 +10,10 @@ import tempfile
 import threading
 import urllib.request
 import secrets
+import sys
+import signal
+
+mac = sys.platform == 'darwin'
 
 import pexpect
 
@@ -17,7 +21,7 @@ root = Path(os.environ['PASS_INSTALLED_HOSTS'])
 node = shutil.which('node')
 oc = shutil.which('opencode')
 codex = shutil.which('codex')
-isolated = os.environ.get('PASS_ISOLATED_KEYRING') == '1'
+isolated = mac or os.environ.get('PASS_ISOLATED_KEYRING') == '1'
 seen = []
 
 class Provider(http.server.BaseHTTPRequestHandler):
@@ -87,6 +91,16 @@ def check_codex(home, env, provider):
     config.write_text('model_provider="fixture"\nmodel="gpt-5.4"\n' + config.read_text() +
         '\n[model_providers.fixture]\nname="Fixture"\nwire_api="responses"\nbase_url="' + provider +
         '"\nrequest_max_retries=0\nstream_max_retries=0\n')
+    if mac:
+        # Review the exact hook in the isolated TUI. Never write a trust hash
+        # or use the Linux CI invocation override on a developer desktop.
+        print('Review pass@fundlix UserPromptSubmit in the disposable Codex TUI. Exit after trusting.',flush=True)
+        subprocess.run([codex, '--no-alt-screen'],env=env,cwd=home,check=True)
+        persistent_codex(home,env,provider)
+        assert run(['plugin','remove','pass@fundlix']).returncode == 0
+        assert run(['plugin','marketplace','remove','fundlix']).returncode == 0
+        assert 'pass@fundlix' not in run(['plugin','list']).stdout
+        return
     def turn(prompt, thread=None):
         args = ['exec','--dangerously-bypass-hook-trust']
         if thread:
@@ -118,14 +132,76 @@ def check_codex(home, env, provider):
     assert len(seen)==1, 'replay reached provider'
     print('Codex CLI control turn, thread isolation, read and replay OK')
 
+def persistent_codex(home,env,provider):
+    proc = subprocess.Popen([codex,'app-server','--stdio'],env=env,cwd=home,stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+    seq=0
+    def rpc(method,params):
+        nonlocal seq
+        seq+=1
+        proc.stdin.write(json.dumps({'id':seq,'method':method,'params':params})+'\n')
+        proc.stdin.flush()
+        while True:
+            msg=json.loads(proc.stdout.readline())
+            if msg.get('id')==seq:
+                assert 'result' in msg, (method, msg.get('error',{}).get('code'))
+                return msg['result']
+    def turn(thread,prompt):
+        rpc('turn/start',{'threadId':thread,'input':[{'type':'text','text':prompt}]})
+        while True:
+            msg=json.loads(proc.stdout.readline())
+            if msg.get('method')=='turn/completed':
+                print('Codex',prompt.split()[1], 'provider calls', len(seen))
+                return
+    def request(thread):
+        turn(thread,'pass request')
+        receipt = tty(env,['pending-codex',thread],[])
+        assert 'paper kites' not in receipt
+        return re.search('share ([a-f0-9]{32})',receipt)[1]
+    try:
+        rpc('initialize',{'clientInfo':{'name':'pass_fixture','version':'1.0'}})
+        proc.stdin.write('{"method":"initialized"}\n');proc.stdin.flush()
+        first, second = [rpc('thread/start',{'cwd':str(home),'ephemeral':True})['thread']['id'] for _ in range(2)]
+        code=request(first)
+        assert not seen
+        turn(first,'pass status '+code)
+        turn(first,'pass read bad')
+        approve(env,code)
+        turn(second,'pass read '+code)
+        assert not seen
+        turn(first,'pass read '+code)
+        assert len(seen)==1 and 'paper kites' in json.dumps(seen) and 'other fixture' not in json.dumps(seen)
+        turn(first,'pass read '+code)
+        assert len(seen)==1
+        code=request(second)
+        approve(env,code)
+        turn(second,'pass clear '+code)
+        turn(second,'pass read '+code)
+        assert len(seen)==1
+        rid = re.search('[a-f0-9]{32}',tty(env,['add'],[password,'纸'*600]))[0]
+        code=request(second)
+        tty(env,['share',rid,code],[password,'SHARE'])
+        turn(second,'pass read '+code)
+        assert len(seen)==1
+        child=pexpect.spawn(node,[str(root/'src/private/cli.mjs'),'revoke',code],env=env,encoding='utf8',timeout=20)
+        child.expect(pexpect.EOF);child.close()
+        assert child.exitstatus==1 and 'No pending' in child.before
+        print('Codex approval, single delivery, replay, clear and consumed oversized grant OK')
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
 def opencode(home, env, provider):
     assert oc
     config = {'plugin':[(root/'opencode/index.mjs').as_uri()],
               'model':'fixture/fixture','small_model':'fixture/fixture',
-              'enabled_providers':['fixture'], 'permission':{'*':'deny','pass_*':'allow'},
+              'enabled_providers':['fixture'], 'permission':{'*':'deny','pass_*':'allow','pass_read':'ask'},
               'provider':{'fixture':{'npm':'@ai-sdk/openai-compatible','name':'Fixture',
               'options':{'baseURL':provider,'apiKey':'fixture'},'models':{'fixture':{'name':'fixture'}}}}}
-    env = dict(env, OPENCODE_CONFIG_CONTENT=json.dumps(config), OPENCODE_DISABLE_AUTOUPDATE='1',
+    import base64
+    password = secrets.token_urlsafe()
+    basic = 'Basic ' + base64.b64encode(('opencode:'+password).encode()).decode()
+    env = dict(env, OPENCODE_SERVER_USERNAME='opencode', OPENCODE_SERVER_PASSWORD=password, OPENCODE_CONFIG_CONTENT=json.dumps(config), OPENCODE_DISABLE_AUTOUPDATE='1',
                OPENCODE_DISABLE_DEFAULT_PLUGINS='1', OPENCODE_DISABLE_MODELS_FETCH='1')
     with subprocess.Popen([oc,'serve','--hostname','127.0.0.1','--port','0'],
                           cwd=home,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True) as proc:
@@ -137,16 +213,35 @@ def opencode(home, env, provider):
                     break
             assert found
             def api(path, body=None):
-                request = urllib.request.Request(found[0]+path, headers={'Content-Type':'application/json'},
+                request = urllib.request.Request(found[0]+path, headers={'Content-Type':'application/json', 'Authorization':basic},
                           data=json.dumps(body).encode() if body is not None else None)
                 with urllib.request.urlopen(request, timeout=90) as resp:
                     return json.load(resp)
-            assert 'pass_request' in api('/experimental/tool/ids')
+            assert {'pass_request','pass_read','pass_status','pass_clear'} <= set(api('/experimental/tool/ids'))
             def session():
                 return api('/session', {'title':'test'})['id']
-            def tool(sid, name):
+            def tool(sid, name, decision=None):
+                import concurrent.futures, time
+                def resolve():
+                    for _ in range(150):
+                        requests = api('/permission')
+                        if requests:
+                            assert len(requests)==1
+                            item = requests[0]
+                            assert item['sessionID']==sid and item['permission']=='pass_read'
+                            api('/permission/'+item['id']+'/reply', {'reply':decision})
+                            print('OpenCode permission:',decision)
+                            return
+                        time.sleep(.1)
+                    raise AssertionError('Permission not requested')
+                if decision:
+                    pool = concurrent.futures.ThreadPoolExecutor(1)
+                    result = pool.submit(resolve)
                 before = api('/session/'+sid+'/message')
                 api('/session/'+sid+'/message',{'parts':[{'type':'text','text':name}]})
+                if decision:
+                    result.result()
+                    pool.shutdown()
                 history = api('/session/'+sid+'/message')
                 calls = [p for m in history[len(before):] for p in m['parts'] if p['type']=='tool']
                 assert calls and calls[-1]['tool']==name
@@ -168,7 +263,9 @@ def opencode(home, env, provider):
             assert 'No Pass request' in tool(b,'pass_read')
             assert 'Approved' in tool(a,'pass_status')
             assert 'paper kites' not in json.dumps(seen)
-            assert 'paper kites' in tool(a,'pass_read')
+            assert 'paper kites' not in tool(a,'pass_read','reject')
+            assert 'paper kites' not in json.dumps(seen)
+            assert 'paper kites' in tool(a,'pass_read','once')
             assert 'paper kites' in json.dumps(seen)
             assert 'No Pass request' in tool(a,'pass_read')
             seen.clear()
@@ -182,14 +279,30 @@ def opencode(home, env, provider):
             proc.terminate()
 
 with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127.0.0.1',0),Provider) as server:
-    home = Path(tmp)
+    home = Path(tmp).resolve()
+    tmp = str(home)
     env = dict(PATH=os.environ['PATH'], HOME=tmp, LANG='C.UTF-8', FUNDLIX_PASS_LANG='en',
                FUNDLIX_PASS_NODE=node, FUNDLIX_PASS_PRIVATE='1', CODEX_HOME=tmp+'/codex-home')
     threading.Thread(target=server.serve_forever,daemon=True).start()
     provider = 'http://127.0.0.1:'+str(server.server_port)+'/v1'
-    if isolated:
-        setup(env)
-    if os.environ.get('PASS_HOST') == 'codex':
-        check_codex(home,env,provider)
-    else:
-        opencode(home,env,provider)
+    agent = None
+    if mac:
+        signal.alarm(480)
+        env['FUNDLIX_PASS_MACOS_PREVIEW'] = '1'
+    try:
+        if isolated:
+            setup(env)
+        if mac:
+            helper = home/'.fundlix-private/PassAgent'
+            shutil.copyfile(os.environ['PASS_AGENT'], helper)
+            helper.chmod(0o700)
+            agent = subprocess.Popen([helper,'serve'],cwd=helper.parent,env=env,stdout=subprocess.PIPE)
+            assert agent.stdout.readline().startswith(b'Pass agent ready')
+        if os.environ.get('PASS_HOST') == 'codex':
+            check_codex(home,env,provider)
+        else:
+            opencode(home,env,provider)
+    finally:
+        if agent:
+            agent.terminate()
+            agent.wait(timeout=10)

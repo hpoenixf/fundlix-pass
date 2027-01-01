@@ -1,11 +1,11 @@
 // Desktop-only regression. Install the exact same helper under disposable HOME.
 import assert from 'node:assert/strict';
-import { spawn, execFile } from 'node:child_process';
+import { spawn, spawnSync, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { chmodSync, copyFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, unlinkSync, chmodSync, copyFileSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { channel, preflight, pendingCodex, approve, revoke, lock, sharingAvailable } from '../src/private/grants.mjs';
 import { privateDir, token, encode, decode, grantFor, commit, transaction, macPreview } from '../src/private/vault.mjs';
 import { registerPrivate } from './dsh/private-session.mjs';
@@ -38,7 +38,21 @@ try {
   assert.ok(!sharingAvailable());
   const a = channel('codex','thread'), b = channel('opencode','thread'), d = channel('dsh','thread');
   assert.throws(a.request);
+  const socket = join(dir, 'pass-agent.sock');
+  writeFileSync(socket, bytes, {mode:0o600});
+  assert.equal(spawnSync(agent, ['serve'], {cwd:dir, timeout:4000}).status, 1);
+  assert.deepEqual(readFileSync(socket),bytes);
+  unlinkSync(socket);
   await start();
+  const host = spawn(process.execPath,['-e','setInterval(()=>{}, 10000)']);
+  const bound = channel('codex','short-lived',host.pid);
+  const pending = bound.request(), active = bound.request();
+  approve(active, grant);
+  const gone = once(host, 'exit');
+  host.kill('SIGKILL');
+  await gone;
+  assert.throws(() => preflight(pending));
+  assert.throws(() => bound.consume(active));
   const ca = a.request(), cb = b.request(), cd = d.request();
   assert.equal(pendingCodex('thread').code, ca);
   assert.throws(() => pendingCodex('other'));
@@ -116,8 +130,14 @@ try {
   server.kill('SIGCONT');
   assert.equal(brief(),'');
   select();
+  server.kill('SIGSTOP');
+  assert.equal(invoke('request').kind,'error');
+  server.kill('SIGCONT');
+  assert.equal(brief(),'');
+  const rewritten = select();
   transaction(() => commit(encode(records, pass), false));
   assert.equal(brief(),'');
+  assert.equal(revoke(rewritten),false);
   console.log('Desktop agent: deadlines, scope, cancellation, contention, unavailable/stalled/restarted service and rewrite passed');
 } finally {
   if (server) await stop();

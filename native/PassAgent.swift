@@ -91,19 +91,29 @@ struct Entry {
     let target: Scope
     let grant: Grant?
     let owner: Int32?
+    let generation: UInt64?
     let deadline: ContinuousClock.Instant
     let until: Int64
     init(_ target: Scope, _ grant: Grant?, _ owner: Int32?) {
         self.target = target
         self.grant = grant
         self.owner = owner
+        generation = grant == nil ? nil : vaultGeneration()
         let seconds = grant == nil ? 180 : 300
         deadline = .now + .seconds(seconds)
         until = now() + Int64(seconds * 1000)
     }
     var live: Bool {
-        .now < deadline && now() < until && (owner.map { $0 > 1 && kill($0, 0) == 0 } ?? true)
+        .now < deadline && now() < until &&
+        (grant == nil || (generation != nil && generation == vaultGeneration())) &&
+        (owner.map { $0 > 1 && kill($0, 0) == 0 } ?? true)
     }
+}
+func vaultGeneration() -> UInt64? {
+    var st = stat()
+    guard lstat("vault", &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_uid == getuid(),
+          st.st_nlink == 1, st.st_mode & 0o7777 == 0o600 else { return nil }
+    return st.st_ino
 }
 func now() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 func desktop() -> Bool {
@@ -157,7 +167,9 @@ final class Agent {
             guard row.grant == nil, let grant = message.grant,
                   hex(grant.id, 32), hex(grant.snapshot, 64),
                   Data(base64Encoded: grant.key)?.count == 32 else { throw Failure.denied }
-            records[code] = Entry(row.target, grant, row.owner)
+            let approved = Entry(row.target, grant, row.owner)
+            try require(approved.live)
+            records[code] = approved
             return ok
         }
         guard let grant = row.grant else { throw Failure.denied }
@@ -174,7 +186,10 @@ final class Agent {
 func serve(_ fd: Int32) throws {
     let lock = open("agent.lock", O_EXLOCK | O_NONBLOCK | O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
     try require(lock >= 0 && desktop())
-    unlink(path)
+    var stale = stat()
+    if lstat(path, &stale) == 0 {
+        try require(stale.st_mode & S_IFMT == S_IFSOCK && stale.st_uid == getuid() && unlink(path) == 0)
+    } else { try require(errno == ENOENT) }
     try endpoint(fd, server: true)
     try require(listen(fd, 16) == 0)
     let agent = Agent()
@@ -185,16 +200,20 @@ func serve(_ fd: Int32) throws {
     }
     DistributedNotificationCenter.default().addObserver(forName: Notification.Name("com.apple.screenIsLocked"),
         object: nil, queue: .main) { _ in agent.clear() }
-    let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: .main)
+    try require(fcntl(fd, F_SETFL, O_NONBLOCK) == 0)
+    // Keep blocking I/O away from screen lock and power notifications.
+    // State transitions are serialized on the main queue.
+    let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: DispatchQueue(label: "pass.ipc"))
     source.setEventHandler {
         let client = accept(fd, nil, nil)
         guard client >= 0 else { return }
         defer { close(client) }
         do {
+            try require(fcntl(client, F_SETFL, 0) == 0)
             try configure(client)
             try authenticate(client)
             let message = try JSONDecoder().decode(Message.self, from: receive(client))
-            let response = try agent.perform(message)
+            let response = try DispatchQueue.main.sync { try agent.perform(message) }
             try sendData(client, JSONSerialization.data(withJSONObject: response))
         } catch { /* EOF means denied. Never log caller data. */ }
     }
