@@ -1,12 +1,14 @@
 # Fundlix Pass
 
-**把一条记忆交给当前的 AI 会话。**
+**换个 AI，不用从头聊。**
 
 [English](../README.md) · [产品官网](https://fundlix.net/pass/) · [开发者文档](https://fundlix.net/zh-CN/developers/pass/) · [⭐ GitHub Star](https://github.com/hpoenixf/fundlix-pass) · [参与贡献](../CONTRIBUTING.md)
 
-你希望 Codex 用 TypeScript 举例，另有一条只在写周报时用的偏好。把两条都存在本机加密库里。Codex 发来请求后，你在终端选择第一条，核对会话和完整原文，输入 `SHARE`。第二条留在库里。换到 OpenCode 或 DeepSeek Harness 时，由你重新选择。
+“周末出去玩，每天最多逛两个地方。”这句话，你跟几个助手说过？
 
-**第一次试用**可以先拒绝一次，再批准一次。看看拒绝时助手能否拿到正文，再试试让另一个会话复用刚才的授权。请使用两条虚构偏好。只管理本地记忆无需模型账号，也无需安装 Fundlix Agent。
+把这条偏好和“写周报先说结论”分开存在本机加密库里。请 Codex 安排成都两日游时，等它发来请求，在终端选中旅行偏好，核对会话和完整原文，再输入 `SHARE`。这次只分享旅行偏好，周报那条留在库里。换到 OpenCode 或 DeepSeek Harness，或另开一段对话，都要重新授权。
+
+**第一次试用**，请用两条虚构偏好。先拒绝请求，确认助手读不到正文。再发起新请求，只批准其中一条。另开会话试试，刚才的授权应该已经用不上了。只管理本地记忆无需模型账号，也无需安装 Fundlix Agent。
 
 ## 选择你的 AI 助手
 
