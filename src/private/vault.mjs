@@ -2,7 +2,7 @@
 import { msg } from './locale.mjs';
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from 'node:crypto';
 import { constants as C, closeSync, fstatSync, fsyncSync, linkSync, lstatSync, mkdirSync,
-  openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+  openSync, readFileSync, readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -85,34 +85,16 @@ export function decode(bytes, password) {
   } finally { root.fill(0); }
 }
 
-// Apple Silicon preview is local-only. Query the volume containing the actual
-// path, including APFS firmlinks. Never accept a network or noowners mount.
-export const macPreview = process.platform === 'darwin' && process.arch === 'arm64' &&
-  process.env.FUNDLIX_PASS_MACOS_PREVIEW === '1' && /^24\./.test(process.versions.node) &&
-  Number(process.versions.node.split('.')[1]) >= 24;
-export function localAPFS(path) {
-  if (!macPreview) return false;
-  const run = (bin, args) => {
-    const r = spawnSync(bin, args, { encoding: 'utf8', timeout: 3000, env: { LC_ALL: 'C' } });
-    return r.status === 0 ? r.stdout : '';
-  };
-  const device = run('/bin/df', ['-P', realpathSync(path)]).split('\n')[1]?.split(/\s+/)[0];
-  if (!/^\/dev\/disk\d+(s\d+)+$/.test(device)) return false;
-  return run('/sbin/mount', []).split('\n').some(row => {
-    if (!row.startsWith(device + ' on ')) return false;
-    const flags = row.match(/\(([^()]*)\)$/)?.[1].split(', ') || [];
-    return flags[0] === 'apfs' && flags.includes('local') &&
-      !flags.some(f => ['noowners', 'read-only'].includes(f));
-  });
-}
+export { macPreview, localAPFS } from './platform.mjs';
+import { macPreview, localAPFS, qualified, darwinLock } from './platform.mjs';
 export function privateDir() {
   const home = homedir();
   check(home.startsWith('/') && realpathSync(home) === home);
-  check(process.platform === 'linux' || localAPFS(home));
+  check(process.platform === 'linux' || localAPFS(home, true));
   const dir = join(home, '.fundlix-private');
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const s = lstatSync(dir);
-  check(s.isDirectory() && s.uid === process.getuid() && (s.mode & 0o777) === 0o700,
+  check(s.isDirectory() && s.uid === process.getuid() && (s.mode & 0o7777) === 0o700,
     msg('私人库目录须由当前用户持有，权限为 0700，且不能使用符号链接。', 'Vault directory must be owned by this user, mode 0700, and not a symlink.'));
   if (macPreview) check(localAPFS(dir));
   return dir;
@@ -120,7 +102,7 @@ export function privateDir() {
 function fileInfo(fd) {
   const s = fstatSync(fd);
   check(s.isFile() && s.uid === process.getuid() && s.nlink === 1 &&
-    (s.mode & 0o777) === 0o600 && s.size <= MAX,
+    (s.mode & 0o7777) === 0o600 && s.size <= MAX && (!macPreview || qualified(fd)),
     msg('请检查文件是否为当前用户持有的独立普通文件，权限须为 0600，大小不能超过 2 MiB。', 'Use a regular file owned by this user, mode 0600, one link, within the size limit.'));
 }
 export function readBytes(file = join(privateDir(), 'vault')) {
@@ -137,13 +119,10 @@ function withLock(fn, name, flags) {
   const path = join(dir, name);
   const mode = C.O_CREAT | C.O_RDWR | C.O_NOFOLLOW | C.O_NONBLOCK;
   if (macPreview) {
-    check(name === 'lock'); // No grant backend on Darwin.
-    // Darwin fcntl.h O_SHLOCK and O_EXLOCK acquire a lock as part of open(2).
-    // Reject platforms where a second independent exclusive open can succeed.
-    const exclusive = 0x20, shared = 0x10;
     let fd;
     try {
-      fd = openSync(path, mode | (flags.includes('-s') ? shared : exclusive), 0o600);
+      fd = darwinLock(path, mode, flags);
+      const exclusive = 0x20;
       fileInfo(fd);
       let blocked = false;
       try { closeSync(openSync(path, mode | exclusive, 0o600)); }
@@ -152,10 +131,22 @@ function withLock(fn, name, flags) {
       syncDir(dir);
     } catch (err) {
       if (fd !== undefined) closeSync(fd);
-      if (err.code === 'EAGAIN') throw new Guidance(msg('私人库正忙。', 'Vault busy.'));
+      if (err.code === 'EAGAIN') throw new Guidance(msg('操作正在进行中。私人库正忙。', 'Vault busy.'));
       throw err;
     }
-    try { return fn(); } finally { closeSync(fd); }
+    try {
+      // Reclaim only our own staging names, with the writer lock held.
+      if (name === 'lock' && !flags.includes('-s')) {
+        for (const file of readdirSync(dir)) {
+          if (/^[a-f0-9]{32}\.tmp$/.test(file)) {
+            const path = join(dir, file);
+            readBytes(path);
+            unlinkSync(path);
+          }
+        }
+      }
+      return fn();
+    } finally { closeSync(fd); }
   }
   const fd = openSync(path, mode, 0o600);
   try {
@@ -173,8 +164,8 @@ export const transaction = fn => withLock(fn, 'lock', ['-n']);
 export const grantTransaction = fn => withLock(fn, 'grants.lock', ['-w', '2']);
 
 function syncDir(dir) {
-  const fd = openSync(dir, C.O_DIRECTORY | C.O_RDONLY);
-  try { fsyncSync(fd); } finally { closeSync(fd); }
+  const fd = openSync(dir, C.O_DIRECTORY | C.O_RDONLY | C.O_NOFOLLOW);
+  try { if (macPreview) check(qualified(fd)); fsyncSync(fd); } finally { closeSync(fd); }
 }
 export function backupNew(path, bytes) {
   const dir = dirname(path);
@@ -211,7 +202,7 @@ export function commit(bytes, create) {
 }
 export function writeNew(path, bytes) {
   const fd = openSync(path, 'wx', 0o600);
-  try { writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
+  try { fileInfo(fd); writeFileSync(fd, bytes); fsyncSync(fd); } finally { closeSync(fd); }
 }
 export function selected({ id, key, snapshot }) {
   const bytes = readBytes();

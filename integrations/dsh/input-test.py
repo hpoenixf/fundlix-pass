@@ -1,5 +1,5 @@
 """Exercise the real terminal reader without a shell or personal data."""
-import os, pty, select, subprocess, time, termios, tty
+import signal, os, pty, select, subprocess, time, termios, tty
 
 def run(chunks, expected=None, status=None):
     master, slave = pty.openpty()
@@ -13,10 +13,23 @@ def run(chunks, expected=None, status=None):
             if isinstance(data, float):
                 time.sleep(data)
                 assert p.poll() is None
+            elif isinstance(data, signal.Signals):
+                p.send_signal(data)
             else:
                 while data:
                     data = data[os.write(master, data):]
-        output = p.communicate(timeout=5)[0]
+        # Darwin tcsetattr(TCSADRAIN) requires the master to read the
+        # bracketed-paste reset before the child can restore the terminal.
+        end = time.monotonic() + 5
+        control = b''
+        try:
+            while b'\x1b[?2004l' not in control:
+                assert select.select([master], [], [], max(0, end-time.monotonic()))[0]
+                control += os.read(master, 4096)
+            output = p.communicate(timeout=5)[0]
+        finally:
+            if p.poll() is None: p.kill()
+        assert termios.tcgetattr(slave)[3] & termios.ECHO
         assert output == (expected or b'')
         assert (p.returncode == status if status is not None else
                 (p.returncode == 0) == (expected is not None))
@@ -37,4 +50,9 @@ run([b'\x1b[200~hello\r\n\x1b[201~'], b'hello')
 run([b'x'*8193 + b'\r'], status=2)
 run([b'x\x1b[D\n'], status=2)
 run([b'abc\n\x15hello\n'])
+full = '纸'.encode() * 2730 + b'ab'
+run([full[:4096], 0.03, full[4096:], b'\r\n'], full)
+run([full, b'x\n'], status=2)
+run([b'cancel\x03'], status=1)
+run([b'cancel', signal.SIGTERM], status=1)
 print('PTY input checks passed')

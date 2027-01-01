@@ -27,8 +27,8 @@ write('package.json', {
   ...(npm && { publishConfig: { access: 'public', tag: 'latest', registry: 'https://registry.npmjs.org/' } })
 });
 mkdirSync(join(out, 'src/private'), { recursive: true });
-for (const name of ['cli','manage','terminal','locale','vault','grants']) {
-  const path = 'src/private/' + name + '.mjs';
+for (const name of ['cli.mjs','manage.mjs','terminal.mjs','locale.mjs','vault.mjs','grants.mjs','platform.mjs','mac-storage.py']) {
+  const path = 'src/private/' + name;
   copyFileSync(join(here, '..', path), join(out, path));
 }
 chmodSync(join(out, 'src/private/cli.mjs'), 0o755);

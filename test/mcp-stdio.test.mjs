@@ -441,6 +441,8 @@ test(
       'src/private/terminal.mjs',
       'src/private/vault.mjs',
       'src/private/host.mjs',
+      'src/private/platform.mjs',
+      'src/private/mac-storage.py',
       'src/private/manage.mjs',
       'src/synthetic.mjs'
     ].sort();

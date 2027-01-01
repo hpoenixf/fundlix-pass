@@ -100,11 +100,11 @@ export function run(command, version) {
     const linux = process.platform === 'linux';
     const [major, minor] = process.versions.node.split('.').map(Number);
     if (macPreview) {
-      const local = localAPFS(homedir());
+      const local = localAPFS(homedir(), true);
       const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
       console.log(command, version, '· macOS arm64 · Node.js 24.24+ (<25)');
-      console.log('Local APFS', local ? 'OK' : 'unavailable');
-      console.log('TTY', tty ? 'OK' : 'unavailable');
+      console.log('Local APFS', local ? 'OK' : 'unavailable · check owner, ACL, local APFS and /usr/bin/python3 (xcode-select --install)');
+      console.log('TTY', tty ? 'OK' : 'unavailable · ' + terminal);
       console.log('Pass sharing (optional)', msg('未开放，仅限虚构数据测试。', 'disabled. Fixtures only.'));
       if (!local || !tty) process.exitCode = 1;
       return;
@@ -224,9 +224,9 @@ export function run(command, version) {
     if (macPreview) {
       check(!['pending-codex', 'lock', 'share', 'revoke'].includes(action),
         msg('macOS 预览版不支持会话授权。', 'Session sharing disabled on macOS.'));
-      check(localAPFS(homedir()), msg('需要本地 APFS。', 'Local APFS required.'));
+      check(localAPFS(homedir(), true), msg('请检查本地 APFS、权限及 /usr/bin/python3（xcode-select --install）。', 'Check local APFS, permissions and /usr/bin/python3 (xcode-select --install).'));
       if (action === 'backup') check(localAPFS(dirname(id)));
-      if (action === 'restore' || action === 'verify-backup') check(localAPFS(id));
+      if (action === 'restore' || action === 'verify-backup') check(localAPFS(dirname(id)));
     } else check(process.platform === 'linux', msg('仅支持 Linux。请运行 fundlix-pass-memory doctor。', 'Linux only. Run fundlix-pass-memory doctor.'));
     if (action === 'pending-codex') {
       try {
