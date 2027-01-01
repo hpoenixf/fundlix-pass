@@ -1,3 +1,5 @@
+import { setup, toolchain, toolsHint, hasSource, pluginHint } from './setup.mjs';
+import { contextText, codexLimit } from './delivery.mjs';
 import { msg as translate } from './locale.mjs';
 import { spawnSync } from 'node:child_process';
 import { homedir } from 'node:os';
@@ -44,7 +46,7 @@ export function run(command, version) {
     msg('首次使用   doctor → init → add → list → backup FILE → verify-backup FILE', 'Start   doctor → init → add → list → backup FILE → verify-backup FILE'),
     msg('查阅编辑   search | show ID | replace ID | remove ID', 'Edit   search | show ID | replace ID | remove ID'),
     msg('口令恢复   rotate | restore FILE（只恢复到空环境）', 'Recovery   rotate | restore FILE (empty vault only)'),
-    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.'), msg('启动本机授权服务   serve（前台）', 'Start local sharing   serve (foreground)')] : []),
+    ...(macPreview ? [msg('仅测试虚构数据。输入和确认都不回显。', 'Fixtures only. Inputs and confirmations are hidden.'), hasSource() ? msg('编译和启动   setup → serve（前台，Ctrl+C 停止）', 'Build and start   setup → serve (foreground, Ctrl+C to stop)') : pluginHint()] : []),
     msg('会话分享   share [ID] CODE | revoke CODE | lock（当前授权服务或内核会话）', 'Share   share [ID] CODE | revoke CODE | lock (current agent or kernel session)'),
     msg('查询 Codex 待批请求   pending-codex THREAD_ID', 'Find a pending request   pending-codex THREAD_ID'),
     msg('已有库请跳过 init。口令和正文只在交互终端输入，不要写在命令中。', 'Skip init for existing vaults. Enter secrets and text only in the interactive terminal, never as arguments.'),
@@ -99,13 +101,24 @@ export function run(command, version) {
     const probe = (bin, args) => spawnSync(bin, args, { stdio: 'ignore', timeout: 3000 }).status === 0;
     const linux = process.platform === 'linux';
     const [major, minor] = process.versions.node.split('.').map(Number);
+    if (process.platform === 'darwin' && !macPreview) {
+      console.log('Pass sharing (optional) disabled');
+      console.log(msg('需要 Apple Silicon、本机 APFS、Node.js 24.24+ (<25) 和已启用的源码预览。',
+        'Requires Apple Silicon, local APFS, Node.js 24.24+ (<25) and an enabled source preview.'));
+      process.exitCode = 1;
+      return;
+    }
     if (macPreview) {
       const local = localAPFS(homedir(), true);
       const tty = Boolean(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
       console.log(command, version, '· macOS arm64 · Node.js 24.24+ (<25)');
       console.log('Local APFS', local ? 'OK' : 'unavailable · check owner, ACL, local APFS and /usr/bin/python3 (xcode-select --install)');
       console.log('TTY', tty ? 'OK' : 'unavailable · ' + terminal);
+      console.log('Swift toolchain', toolchain() ? 'OK' : 'unavailable · ' + toolsHint());
       console.log('Pass sharing (optional)', sharingAvailable() ? 'OK' : 'disabled · ' + ringHelp);
+      console.log(hasSource() ? command + ' setup → ' + command + ' serve · Ctrl+C' : pluginHint());
+      console.log('FUNDLIX_PASS_PRIVATE=1 · DSH /pass request · Codex pass request · OpenCode pass_request');
+      console.log('Codex / OpenCode · FUNDLIX_PASS_NODE=' + process.execPath);
       if (!local || !tty) process.exitCode = 1;
       return;
     }
@@ -119,7 +132,7 @@ export function run(command, version) {
     console.log(command + ' ' + version + ' · ' + process.platform + ' · Node ' + process.version);
     for (const [name, ok, hint] of checks) console.log(name, ok ? 'OK' : 'unavailable · ' + hint);
     const visible = linux && probe(keyctl, ['describe', '@s']);
-    console.log('Pass session keyring (optional)', visible ? msg('visible · 尚未验证写入权限。', 'visible · write access untested.') : msg('unavailable · 单独使用加密库无需密钥环。', 'unavailable · sharing disabled. '));
+    console.log('Pass session keyring (optional)', visible ? msg('visible · 尚未验证写入权限。', 'visible · write access untested.') : msg('unavailable · 单独使用加密库无需密钥环。', 'unavailable · sharing disabled.'));
     if (linux && !visible) console.log(ringHelp);
     if (!checks.every(([, ok]) => ok)) process.exitCode = 1;
     else console.log(msg('本机工具齐备。首次运行 fundlix-pass-memory init，已有库请用 fundlix-pass-memory list。', 'Local tools ready. Run fundlix-pass-memory init for a new vault or fundlix-pass-memory list for an existing vault.'));
@@ -186,6 +199,11 @@ export function run(command, version) {
       if (action === 'show') { console.log(records.get(key)); return; }
       if (action === 'share') {
         const { host, binding } = preflight(code);
+        if (host === 'codex') {
+          check(Buffer.byteLength(contextText(records.get(key))) <= codexLimit,
+            msg(`Codex 包装后上限为 ${codexLimit} 字节。未批准，请改选短记录或使用其他宿主。`,
+                `Codex limit is ${codexLimit} bytes including framing. Not approved. Choose a shorter record or another host.`));
+        }
         console.log(host, binding.slice(0, 12), msg('将允许该会话把以下原文发往模型。日志和历史副本无法撤回。', 'This session may send the text to the model. Logs and prior copies cannot be recalled.'));
         console.log(JSON.stringify(records.get(key)));
         console.log(msg('仅在核对当前会话的请求码后继续:', 'Verify this request code against the current session before continuing:'), code);
@@ -211,6 +229,11 @@ export function run(command, version) {
   function main() {
     if (!action || ['help', '--help', '-h'].includes(action)) return console.log(usage);
     if (process.argv.length === 3 && ['--version', '-v'].includes(action)) return console.log(version);
+    if (action === 'setup' && process.argv.length === 3) {
+      console.log('PassAgent arm64 SHA-256', setup());
+      console.log(command + ' doctor → ' + command + ' serve · Ctrl+C');
+      return;
+    }
     if (action === 'doctor' && process.argv.length === 3) return doctor();
     const nargs = { ...(macPreview && { serve: 0 }), init: 0, list: 0, search: 0, add: 0, show: 1, replace: 1, remove: 1, rotate: 0,
       'pending-codex': 1, 'verify-backup': 1, backup: 1, restore: 1, share: 2, revoke: 1, lock: 0 };

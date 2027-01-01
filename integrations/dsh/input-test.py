@@ -18,17 +18,19 @@ def run(chunks, expected=None, status=None):
             else:
                 while data:
                     data = data[os.write(master, data):]
-        # Darwin tcsetattr(TCSADRAIN) requires the master to read the
-        # bracketed-paste reset before the child can restore the terminal.
-        end = time.monotonic() + 5
-        control = b''
+        # A PTY consumer may wait for exit before reading control sequences.
+        # Restoring raw mode after writing the reset hangs here on Darwin.
         try:
-            while b'\x1b[?2004l' not in control:
-                assert select.select([master], [], [], max(0, end-time.monotonic()))[0]
-                control += os.read(master, 4096)
             output = p.communicate(timeout=5)[0]
         finally:
-            if p.poll() is None: p.kill()
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        control = b''
+        while not control.endswith(b'\n'):
+            assert select.select([master], [], [], 1)[0]
+            control += os.read(master, 4096)
+        assert control.replace(b'\r\n', b'\n') == b'\x1b[?2004l\n'
         assert termios.tcgetattr(slave)[3] & termios.ECHO
         assert output == (expected or b'')
         assert (p.returncode == status if status is not None else
@@ -54,5 +56,7 @@ full = '纸'.encode() * 2730 + b'ab'
 run([full[:4096], 0.03, full[4096:], b'\r\n'], full)
 run([full, b'x\n'], status=2)
 run([b'cancel\x03'], status=1)
-run([b'cancel', signal.SIGTERM], status=1)
+run([b'hello\r\r'], status=1)
+for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT):
+    run([b'cancel', sig], status=1)
 print('PTY input checks passed')

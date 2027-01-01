@@ -157,6 +157,10 @@ final class Agent {
             return ok
         }
         if message.action == "revoke" { return ["revoked": records.removeValue(forKey: code) != nil] }
+        if message.action == "clear", records[code] == nil,
+           let scope = message.target, scope.host == "opencode", hex(scope.binding, 64) {
+            return ["absent": true]
+        }
         guard let row = records[code], row.live else { throw Failure.denied }
         if message.action == "preflight" && row.grant == nil {
             return ["host": row.target.host, "binding": row.target.binding, "until": row.until]
@@ -186,6 +190,18 @@ final class Agent {
 func serve(_ fd: Int32) throws {
     let lock = open("agent.lock", O_EXLOCK | O_NONBLOCK | O_RDWR | O_CREAT | O_NOFOLLOW, 0o600)
     try require(lock >= 0 && desktop())
+    // setup may have replaced the binary while this process was starting.
+    // Check again under the lifetime lock before touching the socket.
+    var installed: SecStaticCode?, running: SecCode?
+    let file = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("PassAgent")
+    try require(SecStaticCodeCreateWithPath(file as CFURL, flags, &installed) == errSecSuccess)
+    try require(SecCodeCopySelf(flags, &running) == errSecSuccess)
+    guard let installed, let running else { throw Failure.denied }
+    var info: CFDictionary?
+    try require(SecStaticCodeCheckValidity(installed, flags, nil) == errSecSuccess)
+    try require(SecCodeCopySigningInformation(installed, flags, &info) == errSecSuccess)
+    let active = try identity(running)
+    try require((info as? [String: Any])?[kSecCodeInfoUnique as String] as? Data == active)
     var stale = stat()
     if lstat(path, &stale) == 0 {
         try require(stale.st_mode & S_IFMT == S_IFSOCK && stale.st_uid == getuid() && unlink(path) == 0)

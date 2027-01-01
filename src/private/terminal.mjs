@@ -12,8 +12,9 @@ function finish(ok) {
   clearTimeout(timer);
   clearTimeout(idle);
   stdin.pause();
-  stderr.write('\x1b[?2004l\n');
+  // Darwin waits for queued PTY output when restoring terminal attributes.
   stdin.setRawMode(false);
+  stderr.write('\x1b[?2004l\n');
   if (ok && !invalid && !rejected && n) {
     process.stdout.write(buf.subarray(0, n), () => buf.fill(0));
   } else {

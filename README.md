@@ -20,17 +20,19 @@ then choose what another assistant receives.
 
 ## Choose your assistant
 
-**1.2.0 Apple Silicon candidate** · [Desktop test guide and compatibility](docs/mac-desktop.md).
-The local Swift helper is a source build for fictional data. Developer ID signing, notarization
-and desktop qualification are still pending. The published versions below remain Linux releases.
+**1.2.0 supports Linux x64 and offers an [Apple Silicon source preview](docs/mac-desktop.md).**
+On macOS, use fictional data in a temporary home on local APFS. Run
+`fundlix-pass-memory setup` or `fundlix-dsh-memory setup` to compile the
+shared Swift service locally. Run `doctor`, then keep `serve` open for sharing.
+No prebuilt Mac binary or automatic installer is included.
 
 DSH, Codex and OpenCode share the local private-memory implementation. Install only
 the adapter you need; the general SDK and MCP remain separate experiments.
 
 | Entry point | Published version | Get started |
 | --- | --- | --- |
-| DeepSeek Harness (DSH Web) | [1.1.0](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.1.0) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
-| Codex CLI / OpenCode | [1.0.0](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.0.0) | [Install both adapters from one package](docs/private-hosts.md) |
+| DeepSeek Harness (DSH Web) | [1.2.0](https://www.npmjs.com/package/@fundlix/dsh-pass/v/1.2.0) | [First session](docs/dsh-first-session.en.md) · [中文教程](integrations/dsh/README.md) |
+| Codex CLI / OpenCode | [1.2.0](https://www.npmjs.com/package/@fundlix/pass-plugins/v/1.2.0) | [Install both adapters from one package](docs/private-hosts.md) |
 | General SDK / CLI / MCP | [0.1.0-alpha.2](https://www.npmjs.com/package/@fundlix/pass/v/0.1.0-alpha.2) | [Synthetic preview](#npm-preview--npm-实验预览) |
 
 The published host adapters target trusted, single-user Linux machines (DSH Web
@@ -42,7 +44,7 @@ window; Codex and OpenCode grants are one-read. Clearing stops future reads,
 not copies already in model context or history. Use low-sensitivity,
 recreatable text only; no independent security audit or claim of hostile-host
 isolation. [macOS native support is in progress](https://github.com/hpoenixf/fundlix-pass/issues/93);
-published native session-sharing support is Linux only.
+physical lock, sleep across expiry and system restart remain unverified on Mac.
 
 > **Default SDK and MCP · experimental alpha · synthetic data only.** Never use real names,
 > private conversations or memories, bills, policies, passwords or keys,

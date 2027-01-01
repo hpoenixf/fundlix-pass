@@ -56,7 +56,7 @@ class Provider(http.server.BaseHTTPRequestHandler):
 
 
 password = 'only-disposable-fixture'
-def tty(env, args, inputs):
+def tty(env, args, inputs, expected=0):
     child = pexpect.spawn(node, [str(root/'src/private/cli.mjs'), *args], env=env, timeout=35, encoding='utf8')
     try:
         for value in inputs:
@@ -66,7 +66,7 @@ def tty(env, args, inputs):
         output = child.before
     finally:
         child.close(force=True)
-    assert child.exitstatus == 0 and password not in output
+    assert child.exitstatus == expected and password not in output
     return output
 
 def approve(env, code):
@@ -180,13 +180,29 @@ def persistent_codex(home,env,provider):
         assert len(seen)==1
         rid = re.search('[a-f0-9]{32}',tty(env,['add'],[password,'纸'*600]))[0]
         code=request(second)
-        tty(env,['share',rid,code],[password,'SHARE'])
+        output=tty(env,['share',rid,code],[password],expected=1)
+        assert '1500 bytes' in output and 'SHARE' not in output and '纸' not in output
+        assert code in tty(env,['pending-codex',second],[])
+        approve(env,code)
+        turn(second,'pass clear '+code)
+        # Reproduce an older approval client with the isolated fixture only.
+        # This tests the hook's final guard even after terminal preflight.
+        code=request(second)
+        subprocess.run([node,'--input-type=module','-e', '''
+          import {readFileSync} from 'node:fs';
+          import {readBytes,decode,grantFor} from './src/private/vault.mjs';
+          import {approve} from './src/private/grants.mjs';
+          const {id,code,phrase}=JSON.parse(readFileSync(0));
+          const bytes=readBytes();
+          approve(code,grantFor(bytes,decode(bytes,Buffer.from(phrase)).keys,id));
+        '''],cwd=root,env=env,input=json.dumps(dict(id=rid,code=code,phrase=password)),
+            text=True,check=True,timeout=20)
         turn(second,'pass read '+code)
         assert len(seen)==1
         child=pexpect.spawn(node,[str(root/'src/private/cli.mjs'),'revoke',code],env=env,encoding='utf8',timeout=20)
         child.expect(pexpect.EOF);child.close()
         assert child.exitstatus==1 and 'No pending' in child.before
-        print('Codex approval, single delivery, replay, clear and consumed oversized grant OK')
+        print('Codex approval, single delivery, replay, clear, size preflight and consumed legacy oversized grant OK')
     finally:
         proc.terminate()
         proc.wait(timeout=10)
@@ -274,6 +290,17 @@ def opencode(home, env, provider):
             assert 'Revoked' in tool(b,'pass_clear')
             assert 'No Pass request' in tool(b,'pass_read')
             assert 'other fixture' not in json.dumps(seen) and 'paper kites' not in json.dumps(seen)
+            if mac:
+                import time
+                assert 'share ' in tool(b,'pass_request')
+                print('OpenCode waiting for actual request expiry',flush=True)
+                time.sleep(182)
+                assert 'already inactive' in tool(b,'pass_clear')
+                code = re.search('share ([a-f0-9]{32})',tool(b,'pass_request'))[1]
+                approve(env, code)
+                assert 'paper kites' in tool(b,'pass_read','once')
+                assert 'other fixture' not in json.dumps(seen)
+                print('OpenCode expired request cleared, reapproved and read OK')
             print('OpenCode real host session isolation, approval, read and replay OK')
         finally:
             proc.terminate()
@@ -297,8 +324,8 @@ with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(('127
             setup(env)
         if mac:
             helper = home/'.fundlix-private/PassAgent'
-            shutil.copyfile(os.environ['PASS_AGENT'], helper)
-            helper.chmod(0o700)
+            subprocess.run([node,str(root/'src/private/cli.mjs'),'setup'],cwd=home,env=env,
+                           check=True,timeout=200)
             agent = subprocess.Popen([helper,'serve'],cwd=helper.parent,env=env,stdout=subprocess.PIPE)
             assert agent.stdout.readline().startswith(b'Pass agent ready')
         if os.environ.get('PASS_HOST') == 'codex':

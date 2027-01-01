@@ -67,7 +67,9 @@ window.__ModuleLoader__.load({
           role: reply.error ? 'alert' : 'status',
           style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text',
             maxHeight: '25vh', overflow: 'auto' }
-        }, reply.text));
+        }, reply.text),
+        h('small', { style: { display: 'block', marginTop: '4px' } },
+          zh ? '隐藏仅关闭提示。停止分享请执行 /pass clear。' : 'Hide dismisses this message. Use /pass clear to stop sharing.'));
       }
       ctx.slots.inject(slot, () => ctx.slots.register({
         name: slot, id: 'fundlix-pass.feedback', order: 90

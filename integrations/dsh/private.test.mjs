@@ -132,6 +132,10 @@ test('lock never creates a new ring, and clears only this plugin in the current 
       assert.equal(revoke(process.argv[1]), false);
       lock();
       assert.equal(lookup().status, 1);
+      const old = 'fundlix-dsh-private-v1-' + process.getuid();
+      assert.equal(spawnSync(keyctl, ['search', '@s', 'keyring', old]).status, 1);
+      const legacy = execFileSync(keyctl, ['newring', old, '@s']).toString().trim();
+      execFileSync(keyctl, ['padd', 'user', 'legacy', legacy], { input: 'fixture' });
       const unrelated = execFileSync(keyctl, ['padd', 'user', 'unrelated-test', '@s'], { input: 'fixture' }).toString().trim();
       const a = request(), b = request();
       assert.equal(lookup().status, 0);
@@ -141,6 +145,7 @@ test('lock never creates a new ring, and clears only this plugin in the current 
       const pending = request();
       lock();
       assert.equal(revoke(pending), false);
+      assert.equal(spawnSync(keyctl, ['search', legacy, 'user', 'legacy']).status, 1);
       assert.equal(execFileSync(keyctl, ['pipe', unrelated]).toString(), 'fixture');
     `;
     execFileSync('/usr/bin/keyctl', ['session', '-', process.execPath, '--input-type=module', '-e', script, outer],

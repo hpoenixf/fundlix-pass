@@ -7,7 +7,6 @@ trap 'rm -rf "$deps"' EXIT
 if [[ $(uname) == Darwin ]]; then
   test "$(uname -m)" = arm64
   test "$(node -v)" = v24.24.0
-  : "${PASS_AGENT:?Set PASS_AGENT to the absolute path of the reviewed macOS test build}"
   command -v codex
   codex --version
   npm install --prefix "$deps" --ignore-scripts --no-audit --no-fund opencode-darwin-arm64@1.19.6

@@ -1,8 +1,11 @@
 # Changelog
 
-## 1.2.0 · Unreleased
+## 1.2.0 · Linux x64 and Apple Silicon source preview
 
-- Both plugin packages target 1.2.0. The standalone SDK stays on its independent preview channel.
+- Both plugins use 1.2.0. The standalone SDK stays on its independent preview channel.
 - Added an Apple Silicon source preview with APFS and ACL checks, a foreground Swift service, desktop lifecycle handling and per-host authorization. See [desktop qualification and remaining limits](docs/mac-desktop.md).
 - Added interrupted-write, lock, terminal and installed-client checks. Linux upgrade coverage includes DSH 1.1.0 and reading an edited vault with the previous CLI.
-- Prepared paired npm Trusted Publishing and public provenance checks. No stable macOS distribution has been issued.
+- Run `setup` from either installed CLI to build and verify one local arm64 PassAgent. Use `serve` in the foreground and Ctrl+C to stop. No prebuilt binary, Developer ID distribution, Keychain persistence or automatic startup.
+- Fixed terminal restoration on macOS PTYs and Codex activation via symbolic links. Check the 1500-byte context before approval and keep the final hook guard for older grants.
+- Added localized OpenCode cancellation and expired-request cleanup, retry after unconfirmed revocation and Linux cleanup of matching receipts and legacy session grants.
+- Physical lock, sleep across expiry, independent accounts and system restart remain open in [#93](https://github.com/hpoenixf/fundlix-pass/issues/93).

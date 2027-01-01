@@ -1,8 +1,8 @@
-# First successful DSH Pass session (1.1.0)
+# First successful DSH Pass session (1.2.0)
 
 Start with a fictional preference, such as “Prefer TypeScript in code examples.” Keep storage and sharing separate. This is an unofficial integration, not a DeepSeek product.
 
-The [Apple Silicon candidate](mac-desktop.md) uses a separate foreground service and remains unpublished.
+For the [Apple Silicon source preview](mac-desktop.md), use `fundlix-dsh-memory setup` and `serve` in a temporary home. The steps below cover Linux x64. Press Return once per hidden line.
 
 ## Scope and safety
 
@@ -17,16 +17,16 @@ For this exercise use an existing, dedicated empty local test account under your
 ```bash
 export FUNDLIX_PASS_LANG=en
 node --version
-mkdir -p "$HOME/fundlix-dsh-1.1.0"
-cd "$HOME/fundlix-dsh-1.1.0"
-npm pack @fundlix/dsh-pass@1.1.0 --ignore-scripts
-npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.1.0.tgz
+mkdir -p "$HOME/fundlix-dsh-1.2.0"
+cd "$HOME/fundlix-dsh-1.2.0"
+npm pack @fundlix/dsh-pass@1.2.0 --ignore-scripts
+npm install --prefix "$PWD" --ignore-scripts --no-audit --no-fund ./fundlix-dsh-pass-1.2.0.tgz
 export PATH="$PWD/node_modules/.bin:$PATH"
 fundlix-dsh-memory --version
 fundlix-dsh-memory doctor
 ```
 
-Expect version 1.1.0 and Linux, Node.js, flock and systemd-ask-password shown as OK. Keep the npm archive; compare its checksum with the [release record](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.1.0) if needed. If the optional keyring is unavailable, local vault management still works; `visible` alone does not establish that sharing is ready.
+Expect version 1.2.0 and Linux, Node.js, flock and systemd-ask-password shown as OK. Keep the npm archive; compare its checksum with the [release record](https://github.com/hpoenixf/fundlix-pass/releases/tag/dsh-v1.2.0) if needed. If the optional keyring is unavailable, local vault management still works; `visible` alone does not establish that sharing is ready.
 
 **Existing vault?** Skip initialization; back up with your current version, then run verify-backup, list and show ID with the new version before editing. Check older long records against their originals for truncation. For a genuinely new vault, run one command at a time:
 
@@ -57,7 +57,7 @@ You may stop here and manage the local vault without DSH or a model account. To 
 npm install --prefix "$PWD" --save-exact --ignore-scripts --no-audit --no-fund pnpm@11.25.0 @deepseek-ai/dsh@0.4.0-rc.2
 export PATH="$PWD/node_modules/.bin:$PATH"
 export DSH_HOME="$PWD/.dsh-pass-profile"
-dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.1.0.tgz"
+dsh plugin --profile web add "$PWD/fundlix-dsh-pass-1.2.0.tgz"
 keyctl session - bash --noprofile --norc
 ```
 
@@ -92,7 +92,7 @@ rm -f -- "$host_log"
 exit
 ```
 
-Remove the plugin with `dsh plugin --profile web remove @fundlix/dsh-pass` from the same configuration without deleting the vault or backup. For upgrades or existing data, consult the [full pinned guide](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.1.0/integrations/dsh/README.md).
+Remove the plugin with `dsh plugin --profile web remove @fundlix/dsh-pass` from the same configuration without deleting the vault or backup. For upgrades or existing data, consult the [full pinned guide](https://github.com/hpoenixf/fundlix-pass/blob/dsh-v1.2.0/integrations/dsh/README.md).
 
 ## 4. What to report when trying the guide
 

@@ -29,12 +29,14 @@ try {
   await wait(until - Date.now() + 1000);
   assert.equal(access.approved(active),end);
   assert.throws(() => approve(pending,grant));
+  assert.equal(access.clear(pending),false);
   const fresh = access.request();
   assert.ok(fresh !== pending);
   console.log('Real 180-second request expired. Fresh request succeeded.');
   await wait(end - Date.now() + 1000);
   assert.ok(sharingAvailable());
   assert.throws(() => access.consume(active));
+  assert.equal(access.clear(active),false);
   approve(fresh,grant);
   assert.equal(access.consume(fresh),'kite');
   console.log('Real 300-second grant expired. Reapproval and one read succeeded.');

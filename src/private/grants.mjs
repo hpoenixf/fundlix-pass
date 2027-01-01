@@ -14,9 +14,13 @@ function nativeEndpoint() {
   const bin = join(cwd, 'PassAgent');
   check(realpathSync(cwd) === cwd);
   const dir = lstatSync(cwd), st = lstatSync(bin, { bigint: true });
-  check(dir.isDirectory() && (dir.mode & 0o7777) === 0o700 && dir.uid === process.getuid() &&
-    st.isFile() && st.uid === BigInt(process.getuid()) && st.nlink === 1n && (st.mode & 0o7777n) === 0o700n);
+  check(dir.isDirectory() && (dir.mode & 0o7777) === 0o700 && dir.uid === process.getuid());
   check(localAPFS(cwd) && localAPFS(homedir(), true));
+  verifyAgent(bin, st);
+  return { bin, cwd, env: { LC_ALL: 'C' } };
+}
+export function verifyAgent(bin, st = lstatSync(bin, { bigint: true })) {
+  check(st.isFile() && st.uid === BigInt(process.getuid()) && st.nlink === 1n && (st.mode & 0o7777n) === 0o700n);
   const fd = openSync(bin, C.O_RDONLY | C.O_NOFOLLOW | C.O_NONBLOCK);
   try {
     const opened = fstatSync(fd, { bigint: true });
@@ -27,7 +31,6 @@ function nativeEndpoint() {
     const current = lstatSync(bin, { bigint: true });
     check(current.dev === st.dev && current.ino === st.ino && current.ctimeNs === st.ctimeNs);
   } finally { closeSync(fd); }
-  return { bin, cwd, env: { LC_ALL: 'C' } };
 }
 export function serve() {
   const { bin, cwd, env } = nativeEndpoint();
@@ -83,25 +86,23 @@ function name(code, type) {
   check(typeof code === 'string' && /^[0-9a-f]{32}$/.test(code));
   return 'pass-' + type + '-' + code;
 }
-function put(code, type, data, ttl) {
+function put(parent, code, type, data, ttl) {
   const payload = Buffer.from(JSON.stringify({ ...data, until: Date.now() + ttl * 1000 }));
   try {
-    const id = ctl(['padd', 'user', name(code, type), ring(true)], payload);
+    const id = ctl(['padd', 'user', name(code, type), parent], payload);
     try {
       ctl(['timeout', id, String(ttl)]);
       ctl(['setperm', id, '0x3f000000']);
     } catch (err) {
-      retire(id);
+      retire(parent, id);
       throw err;
     }
   } finally { payload.fill(0); }
 }
-function find(code, type) {
-  const groupId = ring();
+function find(groupId, code, type) {
   return groupId && ctl(['search', groupId, 'user', name(code, type)]);
 }
-function get(code, type) {
-  const id = find(code, type);
+function get(id) {
   check(id);
   const data = JSON.parse(ctl(['pipe', id]));
   check(data.until > Date.now());
@@ -126,18 +127,19 @@ export function request(host, session, owner) {
   check(process.platform === 'linux');
   return grantTransaction(() => {
     const code = token();
-    put(code, 'request', target, 180);
+    const parent = ring(true);
+    put(parent, code, 'request', target, 180);
     // Some headless clients omit blocked-turn receipts. Keep the latest
     // locator only in the session keyring, never the thread ID or record.
     if (host === 'codex') {
-      try { put(target.binding.slice(0, 32), 'receipt', { code }, 180); }
-      catch (error) { retire(find(code, 'request')); throw error; }
+      try { put(parent, target.binding.slice(0, 32), 'receipt', { code }, 180); }
+      catch (error) { retire(parent, find(parent, code, 'request')); throw error; }
     }
     return code;
   });
 }
 export function preflight(code) {
-  const { host, binding, until } = macPreview ? native('preflight', code) : get(code, 'request');
+  const { host, binding, until } = macPreview ? native('preflight', code) : get(find(ring(), code, 'request'));
   check(hosts.includes(host) && /^[a-f0-9]{64}$/.test(binding));
   return { host, binding, until };
 }
@@ -145,8 +147,9 @@ export function pendingCodex(session) {
   const target = scope('codex', session);
   if (macPreview) return { code: native('pending', undefined, target).code, fingerprint: target.binding.slice(0, 12) };
   return grantTransaction(() => {
-    const { code } = get(target.binding.slice(0, 32), 'receipt');
-    match(preflight(code), target);
+    const parent = ring();
+    const { code } = get(find(parent, target.binding.slice(0, 32), 'receipt'));
+    match(get(find(parent, code, 'request')), target);
     return { code, fingerprint: target.binding.slice(0, 12) };
   });
 }
@@ -157,9 +160,13 @@ export function approve(code, grant) {
     return;
   }
   return grantTransaction(() => {
-    const { host, binding } = preflight(code);
-    retire(find(code, 'request'));
-    put(code, 'grant', { ...grant, host, binding }, 300);
+    const parent = ring();
+    const id = find(parent, code, 'request');
+    const { host, binding } = get(id);
+    check(hosts.includes(host) && /^[a-f0-9]{64}$/.test(binding));
+    retire(parent, id);
+    removeReceipt(parent, code, { host, binding });
+    put(parent, code, 'grant', { ...grant, host, binding }, 300);
   });
 }
 export function revoke(code) {
@@ -167,23 +174,44 @@ export function revoke(code) {
   return grantTransaction(() => {
     // Approval consumes the request before writing its grant under the same
     // lock. Prefer the live grant, and only inspect the request if needed.
-    const id = find(code, 'grant') ?? find(code, 'request');
+    const parent = ring();
+    const grant = find(parent, code, 'grant');
+    const id = grant ?? find(parent, code, 'request');
     if (!id) return false;
-    retire(id);
+    let request;
+    if (!grant) {
+      // Never make revocation depend on a readable receipt or request.
+      try { request = get(id); } catch {}
+    }
+    retire(parent, id);
+    if (request) removeReceipt(parent, code, request);
     return true;
   });
 }
 export function lock() {
   if (macPreview) return check(native('lock').ok);
   return grantTransaction(() => {
-    const id = ring();
-    if (id) ctl(['clear', id]);
+    let failed = false;
+    for (const name of [group, 'fundlix-dsh-private-v1-' + process.getuid()]) {
+      try {
+        const id = ctl(['search', '@s', 'keyring', name]);
+        if (id) ctl(['clear', id]);
+      } catch { failed = true; }
+    }
+    check(!failed);
   });
 }
 
-
-function retire(id) {
-  const parent = ring();
+function removeReceipt(parent, code, { host, binding }) {
+  if (host !== 'codex') return;
+  // A newer pending request can already own this thread's locator.
+  // Its expiry or cleanup failure must not undo an authoritative revocation.
+  try {
+    const id = find(parent, binding.slice(0, 32), 'receipt');
+    if (id && get(id).code === code) retire(parent, id);
+  } catch {}
+}
+function retire(parent, id) {
   ctl(['revoke', id]);
   // Revocation is authoritative. Cleanup may race with kernel GC.
   try { if (parent) ctl(['unlink', id, parent]); } catch {}
@@ -212,11 +240,16 @@ export function channel(host, session, owner) {
       }),
       read: code => access('read', code),
       consume: code => access('consume', code),
-      clear: code => native('clear', code, target).ok
+      clear(code) {
+        const result = native('clear', code, target);
+        if (host === 'opencode' && result.absent === true) return false;
+        check(result.ok === true);
+        return true;
+      }
     };
   }
   check(process.platform === 'linux');
-  const grant = code => match(get(code, 'grant'), target);
+  const grant = code => match(get(find(ring(), code, 'grant')), target);
   return {
     request: () => request(host, session),
     pending: code => match(preflight(code), target).until,
@@ -230,16 +263,22 @@ export function channel(host, session, owner) {
       return selected(grant(code));
     },
     consume: code => grantTransaction(() => {
-      const data = grant(code);
+      const parent = ring();
+      const id = find(parent, code, 'grant');
+      const data = match(get(id), target);
       const memory = selected(data);
-      retire(find(code, 'grant'));
+      retire(parent, id);
       check(Date.now() < data.until);
       return memory;
     }),
     clear: code => grantTransaction(() => {
-      const type = find(code, 'grant') ? 'grant' : 'request';
-      match(get(code, type), target);
-      retire(find(code, type));
+      const parent = ring();
+      check(parent);
+      const id = find(parent, code, 'grant') ?? find(parent, code, 'request');
+      if (!id && host === 'opencode') return false;
+      match(get(id), target);
+      retire(parent, id);
+      removeReceipt(parent, code, target);
       return true;
     })
   };

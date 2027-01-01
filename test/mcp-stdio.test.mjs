@@ -437,12 +437,14 @@ test(
       'src/storage/generations.mjs',
       'src/private/cli.mjs',
       'src/private/grants.mjs',
+      'src/private/delivery.mjs',
       'src/private/locale.mjs',
       'src/private/terminal.mjs',
       'src/private/vault.mjs',
       'src/private/host.mjs',
       'src/private/platform.mjs',
       'src/private/mac-storage.py',
+      'src/private/setup.mjs',
       'src/private/manage.mjs',
       'src/synthetic.mjs'
     ].sort();
