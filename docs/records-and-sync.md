@@ -274,9 +274,11 @@ Treat `http` and `https` as distinct links; no guessed redirect or webpage
 identity. Use the existing create/update generation and expected SHA contract
 only after review. Search uses selected current references, case-insensitive
 title substring and exact tag; at least one filter is required, and null means
-that filter is omitted. The current source checkout also exposes the same
-read-only search through `search-references` (not part of the originally
-published `0.1.0-alpha.1` command set):
+that filter is omitted. The published `@fundlix/pass@0.1.0-alpha.2` preview and the current source checkout
+both expose the same read-only `search-references` command. The earlier
+`0.1.0-alpha.1` did not ship it. From a project that has installed the pinned
+alpha.2 package, use the same input and replace `node src/cli.mjs` in the
+source example below with `./node_modules/.bin/fundlix-pass`:
 
 ```sh
 printf '%s\n' '{"members":["fixture-member-main"],"titleContains":"context","tag":"fixture-tag-agent"}' |
@@ -289,8 +291,10 @@ nothing is written or fetched. No external indexing. Generic selected export
 preserves original version history and user notes in the
 existing portable JSON contract; no automatic page contents or memory startup
 briefing are added. The actual one-record MCP read uses its existing explicit
-scope, not an automatic reference search. Real URLs, real notes and additional
-Markdown export are outside this synthetic qualification.
+scope, not an automatic reference search. Real URLs and real notes remain
+outside this synthetic qualification. Selected reference Markdown export is a
+separate, not-yet-implemented [task #56](https://github.com/hpoenixf/fundlix-pass/issues/56);
+the existing selected JSON export remains available.
 
 ## Minimal library use
 
